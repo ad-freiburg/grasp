@@ -6,3 +6,6 @@
 !configs/
 !src/
 !constraints.txt
+# evaluation app, run with streamlit from /grasp/apps/evaluation
+!apps/evaluation/
+apps/evaluation/__pycache__
