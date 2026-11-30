@@ -243,10 +243,7 @@ and an error message otherwise.
 
 For example, to execute a SPARQL query over Wikidata to find the jobs of \
 Albert Einstein, do the following:
-execute(kg="wikidata", sparql="SELECT ?job WHERE { wd:Q937 wdt:P106 ?job }")
-
-Long literal values are clipped in the table, set unclipped to true to see \
-them in full.""",
+execute(kg="wikidata", sparql="SELECT ?job WHERE { wd:Q937 wdt:P106 ?job }")""",
             ExecuteArgs,
             {"kg": kgs},
         ),
