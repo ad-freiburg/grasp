@@ -1,4 +1,5 @@
 import math
+import re
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -212,6 +213,51 @@ def build_per_class_incoming_source_query(
     )
 
 
+# the other classes of the instances, counting each instance once per class
+def build_per_class_other_classes_query(
+    pattern: str,
+    class_iri: str,
+    sample: InstanceSample | None = None,
+) -> str:
+    ip = members_block(pattern, class_iri, sample=sample)
+    cp = wrap_pattern(bind_pattern(pattern, "?otherClass"))
+    where = (
+        f"{ip}\n{cp}\n"
+        f"  FILTER(ISIRI(?otherClass) && ?otherClass != {iri_term(class_iri)})"
+    )
+    return (
+        f"SELECT ?otherClass (COUNT(*) AS ?count)\n"
+        f"WHERE {{\n"
+        f"{distinct_rows(where, '?instance ?otherClass')}\n"
+        f"}}\n"
+        f"GROUP BY ?otherClass\n"
+        f"ORDER BY DESC(?count)"
+    )
+
+
+RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+
+
+# the property of a single triple pattern like ?instance a {CLASS}, none for
+# other patterns
+def membership_property(pattern: str, prefixes: dict[str, str]) -> str | None:
+    match = re.fullmatch(
+        r"\s*\?instance\s+(a|<[^>\s]*>|[\w-]*:[\w.-]*)\s+\{CLASS\}\s*\.?\s*",
+        pattern,
+    )
+    if match is None:
+        return None
+    term = match.group(1)
+    if term == "a":
+        return RDF_TYPE
+    if term.startswith("<") and term.endswith(">"):
+        return term[1:-1]
+    prefix, sep, local = term.partition(":")
+    if sep and prefix in prefixes:
+        return prefixes[prefix] + local
+    return None
+
+
 def build_per_class_total_query(pattern: str, class_iri: str) -> str:
     ip = distinct_members(pattern, iri_term(class_iri))
     return f"SELECT (COUNT(*) AS ?totalEntities)\nWHERE {{\n{ip}\n}}"
@@ -265,15 +311,25 @@ class DirectedMaps:
         for p, c in other.bnodes.items():
             self.bnodes[p] += c
 
+    def drop(self, p: str) -> None:
+        self.freq.pop(p, None)
+        self.literals.pop(p, None)
+        self.classes.pop(p, None)
+        self.bnodes.pop(p, None)
+
 
 @dataclass
 class ClassMaps:
     out: DirectedMaps = field(default_factory=DirectedMaps)
     inc: DirectedMaps = field(default_factory=DirectedMaps)
+    # number of instances per other class of the instances
+    other_classes: dict[str, int] = field(default_factory=lambda: defaultdict(int))
 
     def merge(self, other: "ClassMaps") -> None:
         self.out.merge(other.out)
         self.inc.merge(other.inc)
+        for c, n in other.other_classes.items():
+            self.other_classes[c] += n
 
     @classmethod
     def from_instance_rows(
@@ -489,6 +545,7 @@ class ShapeSelection:
     rare: int = 0
     # properties shown for the other direction without a query
     other: int = 0
+    other_classes: list[TargetClass] = field(default_factory=list)
 
 
 def is_rare(prop: PropertyProfile, share_base: int, min_share: float) -> bool:
@@ -538,6 +595,15 @@ def select_shape_view(
         # searching shows all, best matches first
         shown = rank_properties(props, ranking)
 
+    # shown once, above the first page of the outgoing properties
+    other_classes = []
+    if direction == "out" and page == 1 and profile.share_base > 0:
+        other_classes = [
+            c
+            for c in profile.other_classes
+            if c.triple_count / profile.share_base >= shape_config.min_property_share
+        ]
+
     return ShapeSelection(
         direction=direction,
         properties=shown[(page - 1) * k : page * k],
@@ -546,6 +612,7 @@ def select_shape_view(
         total=len(shown),
         rare=rare,
         other=len(common(other)),
+        other_classes=other_classes,
     )
 
 
@@ -593,6 +660,12 @@ def shape_view(
 
     inverse = selection.direction == "in"
     properties = [view(prop, inverse) for prop in selection.properties]
+    other_classes = [
+        render_target(c, manager).model_copy(
+            update={"share": c.triple_count / profile.share_base}
+        )
+        for c in selection.other_classes
+    ]
 
     name = DIRECTION_NAMES[selection.direction]
     info = []
@@ -633,11 +706,16 @@ def shape_view(
         total=selection.total,
         rare=selection.rare,
         other=selection.other,
+        other_classes=other_classes,
     )
 
 
 def format_shape_view(view: ShapeView) -> str:
     lines = [f"{view.value} {{"]
+
+    if view.other_classes:
+        classes = ", ".join(f"{c.value} ({c.share:.0%})" for c in view.other_classes)
+        lines.append(f"  # instances also belong to {classes}")
 
     for prop in view.properties:
         if prop.targets:
@@ -677,6 +755,7 @@ def collect_iris(view: ShapeSelection, manager: KgManager) -> list[str]:
     iris: list[str] = []
     prop_norm = manager.get_normalizer("properties")
     ent_norm = manager.get_normalizer("entities")
+    iris.extend(c.iri for c in view.other_classes)
     for prop in view.properties:
         iris.append(prop.iri)
         for v in prop.variants:
@@ -831,6 +910,11 @@ def assemble_profile(
     manager: KgManager,
     profiled_entities: int = 0,
 ) -> ClassProfile:
+    other_classes = sorted(
+        maps.other_classes.items(),
+        key=lambda item: item[1],
+        reverse=True,
+    )
     return ClassProfile(
         iri=class_iri,
         short_iri=manager.format_iri(class_iri, wrap=True),
@@ -838,6 +922,14 @@ def assemble_profile(
         profiled_entities=profiled_entities,
         properties=assemble_direction(maps.out, shape_config, manager),
         incoming=assemble_direction(maps.inc, shape_config, manager),
+        other_classes=[
+            TargetClass(
+                iri=c,
+                short_iri=manager.format_iri(c, wrap=True),
+                triple_count=n,
+            )
+            for c, n in other_classes[: shape_config.max_targets_per_property]
+        ],
     )
 
 
@@ -892,6 +984,21 @@ def collect_class_maps(
             )
         )
         maps.merge(ClassMaps.from_incoming_rows(in_freq_rows, in_source_rows))
+        class_rows = select_values(
+            execute(
+                build_per_class_other_classes_query(
+                    instance_pattern,
+                    class_iri,
+                    sample,
+                )
+            )
+        )
+        for row in class_rows:
+            maps.other_classes[row["otherClass"]] += int(row["count"])
+        # the values of the membership property are shown as the other classes
+        membership = membership_property(instance_pattern, manager.prefixes)
+        if membership is not None:
+            maps.out.drop(membership)
     if schema_pattern is not None:
         rows = list(
             execute(build_schema_profile_query(schema_pattern, class_iri)).rows()

@@ -134,6 +134,23 @@
         {/if}
       </div>
 
+      {#if shape.other_classes?.length}
+        <p class="also">
+          <span>Instances also belong to</span>
+          {#each shape.other_classes as cls, c}
+            {@const link = href(cls.iri)}
+            <span data-path={`shapes.${s}.other_classes.${c}`}>
+              {#if link}
+                <a class="target target--class" title={targetTitle(cls)} href={link} target="_blank" rel="noopener noreferrer">{targetText(cls)}</a>
+              {:else}
+                <span class="target target--class" title={targetTitle(cls)}>{targetText(cls)}</span>
+              {/if}
+              <span class="share">{Math.round(cls.share * 100)}%</span>
+            </span>
+          {/each}
+        </p>
+      {/if}
+
       {#each sections(shape) as section}
         {#if section.props.length || section.hidden}
           <p class="list-label section">{section.name}</p>
@@ -209,6 +226,16 @@
 
   .section {
     margin-top: var(--spacing-sm);
+  }
+
+  .also {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem;
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-subtle);
   }
 
   .prop {

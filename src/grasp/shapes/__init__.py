@@ -61,6 +61,8 @@ class ClassProfile(BaseModel):
     # reuses PropertyProfile, where `targets` holds the *source* classes rather
     # than the target ones, and `entity_count` counts distinct receiving instances.
     incoming: list[PropertyProfile] = Field(default_factory=list)
+    # other classes of the instances, `triple_count` counts their instances
+    other_classes: list[TargetClass] = Field(default_factory=list)
 
     # coverage counts are over the profiled instances, not the whole extension
     @property
@@ -77,6 +79,8 @@ class ShapeTargetView(BaseModel):
     iri: str | None = None
     short_iri: str | None = None
     label: str | None = None
+    # share of the instances, only set for the other classes of a shape
+    share: float | None = None
 
 
 class ShapePropertyView(BaseModel):
@@ -107,6 +111,7 @@ class ShapeView(BaseModel):
     rare: int = 0
     # properties in the other direction
     other: int = 0
+    other_classes: list[ShapeTargetView] = Field(default_factory=list)
 
 
 # precomputed profiles of the largest classes, computed on request for others
