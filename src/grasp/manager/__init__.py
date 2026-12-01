@@ -51,13 +51,13 @@ from grasp.sparql.types import (
     TableRow,
     TableValue,
 )
+from grasp.sparql.execute import execute
 from grasp.sparql.utils import (
     READ_TIMEOUT,
     REQUEST_TIMEOUT,
     SparqlException,
     ask_to_select,
     derive_constraint_query_from_sparql,
-    execute,
     find_longest_prefix,
     fix_prefixes,
     format_identifier,
