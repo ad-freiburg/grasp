@@ -46,8 +46,8 @@ from grasp.utils import FunctionCallException, format_enumerate, format_list
 if TYPE_CHECKING:
     from grasp.tasks.base import GraspTask
 
-# maximum number of rows read from the result of a query, further rows
-# are not used for constraining with sub indices and not shown
+# maximum number of rows of a query result, constrained searches fall back
+# to unconstrained ones above it, results shown to the model are cut off at it
 MAX_RESULT_ROWS = 131072
 
 MODALITY_QUERY_TYPES = {
