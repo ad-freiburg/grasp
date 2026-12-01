@@ -10,6 +10,7 @@ from grasp.sparql.execute import (
     stream_json,
     stream_ntriples,
 )
+from grasp.sparql.types import Binding
 from grasp.sparql.utils import load_ntriples_parser
 
 NT_PARSER = load_ntriples_parser()
@@ -128,20 +129,26 @@ class TestStreamNtriples:
             '_:b0 <http://ex/n> "5"^^<http://www.w3.org/2001/XMLSchema#int> .\n'
         )
 
-        result = stream_ntriples("CONSTRUCT WHERE { ?s ?p ?o }", response, NT_PARSER)  # type: ignore
+        triples, complete = stream_ntriples(
+            "CONSTRUCT WHERE { ?s ?p ?o }",
+            response,  # type: ignore
+            NT_PARSER,
+        )
 
-        assert result["head"] == {"vars": ["s", "p", "o"]}
-        assert result["complete"]
-        rows = result["results"]["bindings"]
-        assert len(rows) == 3
-        assert rows[0]["o"] == {"type": "uri", "value": "http://ex/o"}
-        assert rows[1]["o"] == {
-            "type": "literal",
-            "value": 'a "b"\nc é 日本 😀',
-            "xml:lang": "en",
-        }
-        assert rows[2]["s"] == {"type": "bnode", "value": "b0"}
-        assert rows[2]["o"]["datatype"] == "http://www.w3.org/2001/XMLSchema#int"
+        assert complete
+        assert len(triples) == 3
+        assert triples[0] == (
+            Binding("uri", "http://ex/s"),
+            Binding("uri", "http://ex/p"),
+            Binding("uri", "http://ex/o"),
+        )
+        assert triples[1][2] == Binding("literal", 'a "b"\nc é 日本 😀', lang="en")
+        assert triples[2][0] == Binding("bnode", "b0")
+        assert triples[2][2] == Binding(
+            "literal",
+            "5",
+            datatype="http://www.w3.org/2001/XMLSchema#int",
+        )
         assert response.closed
 
     def test_truncates_at_max_rows(self):
@@ -152,7 +159,7 @@ class TestStreamNtriples:
             "<http://ex/s> <http://ex/p> <http://ex/o3> .\n"
         )
 
-        result = stream_ntriples(
+        triples, complete = stream_ntriples(
             "CONSTRUCT WHERE { ?s ?p ?o }",
             response,  # type: ignore
             NT_PARSER,
@@ -160,9 +167,11 @@ class TestStreamNtriples:
             truncate=True,
         )
 
-        values = [row["o"]["value"] for row in result["results"]["bindings"]]
-        assert values == ["http://ex/o1", "http://ex/o2"]
-        assert not result["complete"]
+        assert [obj.value for _, _, obj in triples] == [
+            "http://ex/o1",
+            "http://ex/o2",
+        ]
+        assert not complete
         assert response.closed
 
     def test_invalid_line(self):

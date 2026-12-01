@@ -159,6 +159,9 @@ class Binding:
 
 SelectRow = dict[str, Binding]
 
+# subject, property and object of a triple
+Triple = tuple[Binding, Binding, Binding]
+
 
 @dataclass
 class TableValue:
