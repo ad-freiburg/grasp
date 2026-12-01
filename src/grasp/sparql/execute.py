@@ -1,4 +1,3 @@
-import re
 import time
 from typing import Any
 
@@ -15,7 +14,6 @@ from grasp.sparql.utils import (
     SparqlException,
     parse_string,
 )
-from grasp.utils import read_resource
 
 
 class SparqlExecuteException(SparqlException):
@@ -126,24 +124,10 @@ def stream_json(
         response.close()
 
 
-def load_ntriples_parser() -> LR1Parser:
-    grammar = read_resource("grasp.sparql.grammar", "ntriples.y")
-    lexer = read_resource("grasp.sparql.grammar", "ntriples.l")
-    return LR1Parser(grammar, lexer)
-
-
-NT_ESCAPE = re.compile(r"\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)")
-NT_ESCAPES = {"t": "\t", "b": "\b", "n": "\n", "r": "\r", "f": "\f"}
-
-
 def unescape_ntriples(value: str) -> str:
-    def replace(match: re.Match) -> str:
-        escape: str = match.group(1)
-        if len(escape) > 1:
-            return chr(int(escape[1:], 16))
-        return NT_ESCAPES.get(escape, escape)
-
-    return NT_ESCAPE.sub(replace, value)
+    # unicode-escape reads latin-1, so other characters are escaped first,
+    # the grammar only lets N-Triples escapes through
+    return value.encode("latin-1", "backslashreplace").decode("unicode-escape")
 
 
 def ntriples_binding(term: dict) -> dict:
@@ -170,6 +154,7 @@ def ntriples_binding(term: dict) -> dict:
 def stream_ntriples(
     sparql: str,
     response: requests.Response,
+    parser: LR1Parser,
     seconds: float | None = None,
     sparql_result_max_rows: int | None = None,
     truncate: bool = False,
@@ -177,7 +162,6 @@ def stream_ntriples(
     # an N-Triples result as a SPARQL JSON result with the variables s, p
     # and o, without duplicate triples
     start = time.monotonic()
-    parser = load_ntriples_parser()
     seen = set()
     bindings = []
     complete = True

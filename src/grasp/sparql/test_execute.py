@@ -10,6 +10,9 @@ from grasp.sparql.execute import (
     stream_json,
     stream_ntriples,
 )
+from grasp.sparql.utils import load_ntriples_parser
+
+NT_PARSER = load_ntriples_parser()
 
 
 class _FakeResponse:
@@ -121,11 +124,11 @@ class TestStreamNtriples:
         response = _FakeTriplesResponse(
             "<http://ex/s> <http://ex/p> <http://ex/o> .\n"
             "<http://ex/s> <http://ex/p> <http://ex/o> .\n"
-            '<http://ex/s> <http://ex/label> "a \\"b\\"\\nc \\u00e9"@en .\n'
+            '<http://ex/s> <http://ex/label> "a \\"b\\"\\nc \\u00e9 日本 \\U0001F600"@en .\n'
             '_:b0 <http://ex/n> "5"^^<http://www.w3.org/2001/XMLSchema#int> .\n'
         )
 
-        result = stream_ntriples("CONSTRUCT WHERE { ?s ?p ?o }", response)  # type: ignore
+        result = stream_ntriples("CONSTRUCT WHERE { ?s ?p ?o }", response, NT_PARSER)  # type: ignore
 
         assert result["head"] == {"vars": ["s", "p", "o"]}
         assert result["complete"]
@@ -134,7 +137,7 @@ class TestStreamNtriples:
         assert rows[0]["o"] == {"type": "uri", "value": "http://ex/o"}
         assert rows[1]["o"] == {
             "type": "literal",
-            "value": 'a "b"\nc é',
+            "value": 'a "b"\nc é 日本 😀',
             "xml:lang": "en",
         }
         assert rows[2]["s"] == {"type": "bnode", "value": "b0"}
@@ -152,6 +155,7 @@ class TestStreamNtriples:
         result = stream_ntriples(
             "CONSTRUCT WHERE { ?s ?p ?o }",
             response,  # type: ignore
+            NT_PARSER,
             sparql_result_max_rows=2,
             truncate=True,
         )
@@ -165,7 +169,7 @@ class TestStreamNtriples:
         response = _FakeTriplesResponse("<http://ex/s> <http://ex/p> true .\n")
 
         with pytest.raises(SparqlExecuteException, match="Invalid N-Triples"):
-            stream_ntriples("CONSTRUCT WHERE { ?s ?p ?o }", response)  # type: ignore
+            stream_ntriples("CONSTRUCT WHERE { ?s ?p ?o }", response, NT_PARSER)  # type: ignore
 
         assert response.closed
 

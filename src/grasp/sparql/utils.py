@@ -85,6 +85,12 @@ def load_iri_text_parser() -> LR1Parser:
     return LR1Parser(grammar, lexer)
 
 
+def load_ntriples_parser() -> LR1Parser:
+    grammar = read_resource("grasp.sparql.grammar", "ntriples.y")
+    lexer = read_resource("grasp.sparql.grammar", "ntriples.l")
+    return LR1Parser(grammar, lexer)
+
+
 def find_longest_prefix(iri: str, prefixes: dict[str, str]) -> tuple[str, str] | None:
     longest = None
     for short, long in prefixes.items():
