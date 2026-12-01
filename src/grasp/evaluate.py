@@ -21,8 +21,8 @@ from grasp.model import FunctionDefinition, Message, get_model
 from grasp.model.base import Model
 from grasp.sparql.metrics import f1_score
 from grasp.sparql.types import AskResult, SelectResult
+from grasp.sparql.execute import execute
 from grasp.sparql.utils import (
-    execute,
     get_basic_auth,
     get_qlever_endpoint,
     load_iri_and_literal_parser,

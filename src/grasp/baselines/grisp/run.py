@@ -72,9 +72,7 @@ from grasp.sparql.types import (
     SelectResult,
     format_kg_item,
 )
-from grasp.sparql.utils import (
-    SparqlExecuteException,
-)
+from grasp.sparql.execute import SparqlExecuteException
 from grasp.tasks.utils import format_sparql_result, prepare_sparql_result
 
 
