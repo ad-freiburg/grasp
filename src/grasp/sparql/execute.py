@@ -1,13 +1,21 @@
+import re
 import time
 from typing import Any
 
 import ijson
 import requests
+from grammar_utils.parse import LR1Parser  # type: ignore
 from ijson.common import ObjectBuilder
 from requests.exceptions import JSONDecodeError
 
 from grasp.sparql.types import AskResult, SelectResult
-from grasp.sparql.utils import READ_TIMEOUT, REQUEST_TIMEOUT, SparqlException
+from grasp.sparql.utils import (
+    READ_TIMEOUT,
+    REQUEST_TIMEOUT,
+    SparqlException,
+    parse_string,
+)
+from grasp.utils import read_resource
 
 
 class SparqlExecuteException(SparqlException):
@@ -33,7 +41,7 @@ class SparqlExecuteException(SparqlException):
         return self.status_code is not None and int(self.status_code / 100) == 5
 
 
-def stream_with_timeout(
+def stream_json(
     sparql: str,
     response: requests.Response,
     seconds: float | None = None,
@@ -118,6 +126,122 @@ def stream_with_timeout(
         response.close()
 
 
+def load_ntriples_parser() -> LR1Parser:
+    grammar = read_resource("grasp.sparql.grammar", "ntriples.y")
+    lexer = read_resource("grasp.sparql.grammar", "ntriples.l")
+    return LR1Parser(grammar, lexer)
+
+
+NT_ESCAPE = re.compile(r"\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)")
+NT_ESCAPES = {"t": "\t", "b": "\b", "n": "\n", "r": "\r", "f": "\f"}
+
+
+def unescape_ntriples(value: str) -> str:
+    def replace(match: re.Match) -> str:
+        escape: str = match.group(1)
+        if len(escape) > 1:
+            return chr(int(escape[1:], 16))
+        return NT_ESCAPES.get(escape, escape)
+
+    return NT_ESCAPE.sub(replace, value)
+
+
+def ntriples_binding(term: dict) -> dict:
+    # a term of an N-Triples parse in the format of SPARQL JSON results
+    match term["name"]:
+        case "IRIREF":
+            return {"type": "uri", "value": unescape_ntriples(term["value"][1:-1])}
+        case "BLANK_NODE_LABEL":
+            return {"type": "bnode", "value": term["value"][2:]}
+        case "STRING_LITERAL_QUOTE":
+            value = unescape_ntriples(term["value"][1:-1])
+            return {"type": "literal", "value": value}
+
+    # literal with language tag or datatype
+    string, *rest = term["children"]
+    binding = ntriples_binding(string)
+    if len(rest) == 1:
+        binding["xml:lang"] = rest[0]["value"][1:]
+    else:
+        binding["datatype"] = unescape_ntriples(rest[1]["value"][1:-1])
+    return binding
+
+
+def stream_ntriples(
+    sparql: str,
+    response: requests.Response,
+    seconds: float | None = None,
+    sparql_result_max_rows: int | None = None,
+    truncate: bool = False,
+) -> dict:
+    # an N-Triples result as a SPARQL JSON result with the variables s, p
+    # and o, without duplicate triples
+    start = time.monotonic()
+    parser = load_ntriples_parser()
+    seen = set()
+    bindings = []
+    complete = True
+
+    try:
+        # line breaks within N-Triples terms are escaped
+        for line in response.iter_lines(delimiter=b"\n"):
+            if seconds and time.monotonic() - start > seconds:
+                raise SparqlExecuteException(
+                    f"Took longer than {seconds} seconds to read SPARQL result",
+                    sparql,
+                )
+
+            line = line.decode().strip()
+            if not line or line in seen:
+                continue
+
+            if (
+                sparql_result_max_rows is not None
+                and len(bindings) >= sparql_result_max_rows
+            ):
+                if truncate:
+                    # the rest of the result is not read
+                    complete = False
+                    break
+
+                raise SparqlExecuteException(
+                    f"SPARQL result exceeded {sparql_result_max_rows:,} rows",
+                    sparql,
+                )
+
+            try:
+                parse, _ = parse_string(
+                    line,
+                    parser,
+                    collapse_single=True,
+                    skip_empty=True,
+                )
+            except Exception as e:
+                raise SparqlExecuteException(
+                    f"Invalid N-Triples line in SPARQL result: {line}",
+                    sparql,
+                ) from e
+
+            seen.add(line)
+            subject, predicate, obj, _ = parse["children"]
+            bindings.append(
+                {
+                    "s": ntriples_binding(subject),
+                    "p": ntriples_binding(predicate),
+                    "o": ntriples_binding(obj),
+                }
+            )
+
+        return {
+            "head": {"vars": ["s", "p", "o"]},
+            "results": {"bindings": bindings},
+            "complete": complete,
+        }
+
+    finally:
+        response.close()
+
+
 def backend_params(
     backend: str,
     request_timeout: float | tuple[float, float] | None,
@@ -177,7 +301,7 @@ def execute(
 
             response.raise_for_status()
 
-            res = stream_with_timeout(
+            res = stream_json(
                 sparql,
                 response,
                 read_timeout,

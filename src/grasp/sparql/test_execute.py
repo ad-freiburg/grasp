@@ -7,7 +7,8 @@ from grasp.manager import KgManager
 from grasp.sparql.execute import (
     SparqlExecuteException,
     backend_params,
-    stream_with_timeout,
+    stream_json,
+    stream_ntriples,
 )
 
 
@@ -30,7 +31,7 @@ class _FakeResponse:
         self.closed = True
 
 
-class TestStreamWithTimeout:
+class TestStreamJson:
     def test_streams_select_result(self):
         data = {
             "head": {"vars": ["x"]},
@@ -43,7 +44,7 @@ class TestStreamWithTimeout:
         }
         response = _FakeResponse(data)
 
-        result = stream_with_timeout("SELECT ?x WHERE { ?x ?p ?o }", response)  # type: ignore
+        result = stream_json("SELECT ?x WHERE { ?x ?p ?o }", response)  # type: ignore
 
         assert result == {**data, "complete": True}
         assert response.closed
@@ -61,7 +62,7 @@ class TestStreamWithTimeout:
         response = _FakeResponse(data)
 
         with pytest.raises(SparqlExecuteException, match="exceeded 1 rows"):
-            stream_with_timeout(
+            stream_json(
                 "SELECT ?x WHERE { ?x ?p ?o }",
                 response,  # type: ignore
                 sparql_result_max_rows=1,
@@ -80,7 +81,7 @@ class TestStreamWithTimeout:
         }
         response = _FakeResponse(data)
 
-        result = stream_with_timeout(
+        result = stream_json(
             "SELECT ?x WHERE { ?x ?p ?o }",
             response,  # type: ignore
             sparql_result_max_rows=1,
@@ -94,9 +95,78 @@ class TestStreamWithTimeout:
         data = {"head": {}, "boolean": True}
         response = _FakeResponse(data)
 
-        result = stream_with_timeout("ASK { ?x ?p ?o }", response)  # type: ignore
+        result = stream_json("ASK { ?x ?p ?o }", response)  # type: ignore
 
         assert result == {"boolean": True}
+        assert response.closed
+
+
+class _FakeTriplesResponse:
+    def __init__(self, text: str) -> None:
+        self.lines = text.encode("utf-8").split(b"\n")
+        self.closed = False
+
+    def iter_lines(self, delimiter: bytes | None = None):
+        yield from self.lines
+
+    def raise_for_status(self) -> None:
+        pass
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class TestStreamNtriples:
+    def test_parses_terms_and_skips_duplicates(self):
+        response = _FakeTriplesResponse(
+            "<http://ex/s> <http://ex/p> <http://ex/o> .\n"
+            "<http://ex/s> <http://ex/p> <http://ex/o> .\n"
+            '<http://ex/s> <http://ex/label> "a \\"b\\"\\nc \\u00e9"@en .\n'
+            '_:b0 <http://ex/n> "5"^^<http://www.w3.org/2001/XMLSchema#int> .\n'
+        )
+
+        result = stream_ntriples("CONSTRUCT WHERE { ?s ?p ?o }", response)  # type: ignore
+
+        assert result["head"] == {"vars": ["s", "p", "o"]}
+        assert result["complete"]
+        rows = result["results"]["bindings"]
+        assert len(rows) == 3
+        assert rows[0]["o"] == {"type": "uri", "value": "http://ex/o"}
+        assert rows[1]["o"] == {
+            "type": "literal",
+            "value": 'a "b"\nc é',
+            "xml:lang": "en",
+        }
+        assert rows[2]["s"] == {"type": "bnode", "value": "b0"}
+        assert rows[2]["o"]["datatype"] == "http://www.w3.org/2001/XMLSchema#int"
+        assert response.closed
+
+    def test_truncates_at_max_rows(self):
+        response = _FakeTriplesResponse(
+            "<http://ex/s> <http://ex/p> <http://ex/o1> .\n"
+            "<http://ex/s> <http://ex/p> <http://ex/o1> .\n"
+            "<http://ex/s> <http://ex/p> <http://ex/o2> .\n"
+            "<http://ex/s> <http://ex/p> <http://ex/o3> .\n"
+        )
+
+        result = stream_ntriples(
+            "CONSTRUCT WHERE { ?s ?p ?o }",
+            response,  # type: ignore
+            sparql_result_max_rows=2,
+            truncate=True,
+        )
+
+        values = [row["o"]["value"] for row in result["results"]["bindings"]]
+        assert values == ["http://ex/o1", "http://ex/o2"]
+        assert not result["complete"]
+        assert response.closed
+
+    def test_invalid_line(self):
+        response = _FakeTriplesResponse("<http://ex/s> <http://ex/p> true .\n")
+
+        with pytest.raises(SparqlExecuteException, match="Invalid N-Triples"):
+            stream_ntriples("CONSTRUCT WHERE { ?s ?p ?o }", response)  # type: ignore
+
         assert response.closed
 
 
