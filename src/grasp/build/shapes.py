@@ -546,6 +546,7 @@ class ShapeSelection:
     # properties shown for the other direction without a query
     other: int = 0
     other_classes: list[TargetClass] = field(default_factory=list)
+    more_classes: int = 0
 
 
 def is_rare(prop: PropertyProfile, share_base: int, min_share: float) -> bool:
@@ -597,12 +598,14 @@ def select_shape_view(
 
     # shown once, above the first page of the outgoing properties
     other_classes = []
+    more_classes = 0
     if direction == "out" and page == 1 and profile.share_base > 0:
         other_classes = [
             c
             for c in profile.other_classes
             if c.triple_count / profile.share_base >= shape_config.min_property_share
         ]
+        more_classes = profile.other_class_count - len(other_classes)
 
     return ShapeSelection(
         direction=direction,
@@ -613,6 +616,7 @@ def select_shape_view(
         rare=rare,
         other=len(common(other)),
         other_classes=other_classes,
+        more_classes=more_classes,
     )
 
 
@@ -707,6 +711,7 @@ def shape_view(
         rare=selection.rare,
         other=selection.other,
         other_classes=other_classes,
+        more_classes=selection.more_classes,
     )
 
 
@@ -714,8 +719,11 @@ def format_shape_view(view: ShapeView) -> str:
     lines = [f"{view.value} {{"]
 
     if view.other_classes:
-        classes = ", ".join(f"{c.value} ({c.share:.0%})" for c in view.other_classes)
-        lines.append(f"  # instances also belong to {classes}")
+        classes = [f"{c.share:.0%} {c.value}" for c in view.other_classes]
+        if view.more_classes:
+            more = "class" if view.more_classes == 1 else "classes"
+            classes.append(f"and {view.more_classes:,} more {more}")
+        lines.append(f"  # other classes of the instances: {', '.join(classes)}")
 
     for prop in view.properties:
         if prop.targets:
@@ -930,6 +938,7 @@ def assemble_profile(
             )
             for c, n in other_classes[: shape_config.max_targets_per_property]
         ],
+        other_class_count=len(other_classes),
     )
 
 

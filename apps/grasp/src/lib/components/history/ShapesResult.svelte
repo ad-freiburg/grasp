@@ -136,18 +136,21 @@
 
       {#if shape.other_classes?.length}
         <p class="also">
-          <span>Instances also belong to</span>
+          <span>Other classes of the instances:</span>
           {#each shape.other_classes as cls, c}
             {@const link = href(cls.iri)}
             <span data-path={`shapes.${s}.other_classes.${c}`}>
+              <span class="share" title="share of the instances">{Math.round(cls.share * 100)}%</span>
               {#if link}
                 <a class="target target--class" title={targetTitle(cls)} href={link} target="_blank" rel="noopener noreferrer">{targetText(cls)}</a>
               {:else}
                 <span class="target target--class" title={targetTitle(cls)}>{targetText(cls)}</span>
               {/if}
-              <span class="share">{Math.round(cls.share * 100)}%</span>
             </span>
           {/each}
+          {#if shape.more_classes}
+            <span>and {shape.more_classes.toLocaleString()} more {shape.more_classes === 1 ? 'class' : 'classes'}</span>
+          {/if}
         </p>
       {/if}
 

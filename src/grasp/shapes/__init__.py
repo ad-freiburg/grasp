@@ -63,6 +63,8 @@ class ClassProfile(BaseModel):
     incoming: list[PropertyProfile] = Field(default_factory=list)
     # other classes of the instances, `triple_count` counts their instances
     other_classes: list[TargetClass] = Field(default_factory=list)
+    # number of other classes, also those not kept
+    other_class_count: int = 0
 
     # coverage counts are over the profiled instances, not the whole extension
     @property
@@ -112,6 +114,8 @@ class ShapeView(BaseModel):
     # properties in the other direction
     other: int = 0
     other_classes: list[ShapeTargetView] = Field(default_factory=list)
+    # other classes of the instances not shown
+    more_classes: int = 0
 
 
 # precomputed profiles of the largest classes, computed on request for others

@@ -547,7 +547,8 @@ class TestComputeShape:
         # the membership property is replaced by the other classes
         assert emit_pseudo_shex(profile, manager, shape_config) == (
             "http://ex.org/Human {\n"
-            "  # instances also belong to http://ex.org/Mammal (60%)\n"
+            "  # other classes of the instances: 60% http://ex.org/Mammal, "
+            "and 1 more class\n"
             "  http://ex.org/name http://www.w3.org/2001/XMLSchema#string ? ;\n"
             '  # page 1 of 1, 1 outgoing property, 1 incoming (direction="in")\n'
             "}"
@@ -1195,7 +1196,8 @@ class TestOtherClasses:
                 triple_count=500,
             )
         ]
-        line = "# instances also belong to ex:Mammal (100%)"
+        profile.other_class_count = 3
+        line = "# other classes of the instances: 100% ex:Mammal, and 2 more classes"
         assert line in emit_pseudo_shex(profile, manager, shape_config, k=1)
         assert line not in emit_pseudo_shex(profile, manager, shape_config, k=1, page=2)
         assert line not in emit_pseudo_shex(

@@ -650,7 +650,9 @@ SHAPE_CAVEAT = (
     "declarations) and may be incomplete, so treat them as guidance. "
     "Cardinalities follow ShEx (none for exactly one, ? for at most one, "
     "+ for one or more, * for any number), and a leading ^ marks an inverse "
-    "edge, where the class is the property's object."
+    "edge, where the class is the property's object. A first comment lists "
+    "the most common other classes of the instances, each with the share of "
+    "the instances in it."
 )
 
 
