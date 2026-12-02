@@ -53,6 +53,12 @@ class Position(StrEnum):
         return self.value
 
 
+# formats a query result can be read in, as media types
+class ResultFormat(StrEnum):
+    JSON = "application/sparql-results+json"
+    NTRIPLES = "application/n-triples"
+
+
 # standard indices in setup order, add new ones here and to IRI_INDICES
 STANDARD_INDICES = [
     TermKind.PROPERTY,
@@ -159,6 +165,9 @@ class Binding:
 
 SelectRow = dict[str, Binding]
 
+# subject, property and object of a triple
+Triple = tuple[Binding, Binding, Binding]
+
 
 @dataclass
 class TableValue:
@@ -251,6 +260,13 @@ class SelectResult:
 
     def to_ask_result(self) -> AskResult:
         return AskResult(not self.is_empty)
+
+
+# the result of a construct or describe query
+@dataclass
+class GraphResult:
+    triples: list[Triple]
+    complete: bool = True
 
 
 @dataclass

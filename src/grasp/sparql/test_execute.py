@@ -7,8 +7,18 @@ from grasp.manager import KgManager
 from grasp.sparql.execute import (
     SparqlExecuteException,
     backend_params,
-    stream_with_timeout,
+    stream_result,
 )
+from grasp.sparql.types import (
+    AskResult,
+    Binding,
+    GraphResult,
+    ResultFormat,
+    SelectResult,
+)
+from grasp.sparql.utils import load_ntriples_parser
+
+NT_PARSER = load_ntriples_parser()
 
 
 class _FakeResponse:
@@ -30,7 +40,7 @@ class _FakeResponse:
         self.closed = True
 
 
-class TestStreamWithTimeout:
+class TestStreamResultJson:
     def test_streams_select_result(self):
         data = {
             "head": {"vars": ["x"]},
@@ -43,9 +53,9 @@ class TestStreamWithTimeout:
         }
         response = _FakeResponse(data)
 
-        result = stream_with_timeout("SELECT ?x WHERE { ?x ?p ?o }", response)  # type: ignore
+        result = stream_result("SELECT ?x WHERE { ?x ?p ?o }", response)  # type: ignore
 
-        assert result == {**data, "complete": True}
+        assert result == SelectResult(["x"], data["results"]["bindings"])
         assert response.closed
 
     def test_errors_when_select_result_exceeds_max_rows(self):
@@ -61,7 +71,7 @@ class TestStreamWithTimeout:
         response = _FakeResponse(data)
 
         with pytest.raises(SparqlExecuteException, match="exceeded 1 rows"):
-            stream_with_timeout(
+            stream_result(
                 "SELECT ?x WHERE { ?x ?p ?o }",
                 response,  # type: ignore
                 sparql_result_max_rows=1,
@@ -80,23 +90,112 @@ class TestStreamWithTimeout:
         }
         response = _FakeResponse(data)
 
-        result = stream_with_timeout(
+        result = stream_result(
             "SELECT ?x WHERE { ?x ?p ?o }",
             response,  # type: ignore
             sparql_result_max_rows=1,
             truncate=True,
         )
-        assert len(result["results"]["bindings"]) == 1
-        assert not result["complete"]
+        assert isinstance(result, SelectResult)
+        assert len(result) == 1
+        assert not result.complete
         assert response.closed
 
     def test_streams_ask_result(self):
         data = {"head": {}, "boolean": True}
         response = _FakeResponse(data)
 
-        result = stream_with_timeout("ASK { ?x ?p ?o }", response)  # type: ignore
+        result = stream_result("ASK { ?x ?p ?o }", response)  # type: ignore
 
-        assert result == {"boolean": True}
+        assert result == AskResult(True)
+        assert response.closed
+
+
+class _FakeTriplesResponse:
+    def __init__(self, text: str) -> None:
+        self.lines = text.encode("utf-8").split(b"\n")
+        self.closed = False
+
+    def iter_lines(self, delimiter: bytes | None = None):
+        yield from self.lines
+
+    def raise_for_status(self) -> None:
+        pass
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class TestStreamResultNtriples:
+    def test_parses_terms_and_skips_duplicates(self):
+        response = _FakeTriplesResponse(
+            "<http://ex/s> <http://ex/p> <http://ex/o> .\n"
+            "<http://ex/s> <http://ex/p> <http://ex/o> .\n"
+            '<http://ex/s> <http://ex/label> "a \\"b\\"\\nc \\u00e9 日本 \\U0001F600"@en .\n'
+            '_:b0 <http://ex/n> "5"^^<http://www.w3.org/2001/XMLSchema#int> .\n'
+        )
+
+        result = stream_result(
+            "CONSTRUCT WHERE { ?s ?p ?o }",
+            response,  # type: ignore
+            ResultFormat.NTRIPLES,
+            NT_PARSER,
+        )
+
+        assert isinstance(result, GraphResult)
+        assert result.complete
+        triples = result.triples
+        assert len(triples) == 3
+        assert triples[0] == (
+            Binding("uri", "http://ex/s"),
+            Binding("uri", "http://ex/p"),
+            Binding("uri", "http://ex/o"),
+        )
+        assert triples[1][2] == Binding("literal", 'a "b"\nc é 日本 😀', lang="en")
+        assert triples[2][0] == Binding("bnode", "b0")
+        assert triples[2][2] == Binding(
+            "literal",
+            "5",
+            datatype="http://www.w3.org/2001/XMLSchema#int",
+        )
+        assert response.closed
+
+    def test_truncates_at_max_rows(self):
+        response = _FakeTriplesResponse(
+            "<http://ex/s> <http://ex/p> <http://ex/o1> .\n"
+            "<http://ex/s> <http://ex/p> <http://ex/o1> .\n"
+            "<http://ex/s> <http://ex/p> <http://ex/o2> .\n"
+            "<http://ex/s> <http://ex/p> <http://ex/o3> .\n"
+        )
+
+        result = stream_result(
+            "CONSTRUCT WHERE { ?s ?p ?o }",
+            response,  # type: ignore
+            ResultFormat.NTRIPLES,
+            NT_PARSER,
+            sparql_result_max_rows=2,
+            truncate=True,
+        )
+
+        assert isinstance(result, GraphResult)
+        assert [obj.value for _, _, obj in result.triples] == [
+            "http://ex/o1",
+            "http://ex/o2",
+        ]
+        assert not result.complete
+        assert response.closed
+
+    def test_invalid_line(self):
+        response = _FakeTriplesResponse("<http://ex/s> <http://ex/p> true .\n")
+
+        with pytest.raises(SparqlExecuteException, match="Invalid N-Triples"):
+            stream_result(
+                "CONSTRUCT WHERE { ?s ?p ?o }",
+                response,  # type: ignore
+                ResultFormat.NTRIPLES,
+                NT_PARSER,
+            )
+
         assert response.closed
 
 
