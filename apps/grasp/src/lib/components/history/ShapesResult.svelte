@@ -18,6 +18,13 @@
     return /^https?:\/\//.test(iri ?? '') ? iri : null;
   }
 
+  // rounded, but never to 0% or 100% if only some instances are counted
+  function shareText(share) {
+    if (share < 0.01) return '<1%';
+    if (share >= 0.995 && share < 1) return '>99%';
+    return `${Math.round(share * 100)}%`;
+  }
+
   // label of a shape or property, its identifier if it has none
   function name(item) {
     return item.label ?? item.short_iri;
@@ -140,7 +147,7 @@
           {#each shape.other_classes as cls, c}
             {@const link = href(cls.iri)}
             <span data-path={`shapes.${s}.other_classes.${c}`}>
-              <span class="share" title="share of the instances">{Math.round(cls.share * 100)}%</span>
+              <span class="share" title="share of the instances">{shareText(cls.share)}</span>
               {#if link}
                 <a class="target target--class" title={targetTitle(cls)} href={link} target="_blank" rel="noopener noreferrer">{targetText(cls)}</a>
               {:else}

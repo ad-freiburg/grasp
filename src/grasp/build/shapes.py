@@ -600,11 +600,7 @@ def select_shape_view(
     other_classes = []
     more_classes = 0
     if direction == "out" and page == 1 and profile.share_base > 0:
-        other_classes = [
-            c
-            for c in profile.other_classes
-            if c.triple_count / profile.share_base >= shape_config.min_property_share
-        ]
+        other_classes = profile.other_classes
         more_classes = profile.other_class_count - len(other_classes)
 
     return ShapeSelection(
@@ -715,11 +711,22 @@ def shape_view(
     )
 
 
+# rounded, but never to 0% or 100% if only some instances are counted
+def format_share(share: float) -> str:
+    if share < 0.01:
+        return "<1%"
+    if 0.995 <= share < 1:
+        return ">99%"
+    return f"{share:.0%}"
+
+
 def format_shape_view(view: ShapeView) -> str:
     lines = [f"{view.value} {{"]
 
     if view.other_classes:
-        classes = [f"{c.share:.0%} {c.value}" for c in view.other_classes]
+        classes = [
+            f"{format_share(c.share or 0)} {c.value}" for c in view.other_classes
+        ]
         if view.more_classes:
             more = "class" if view.more_classes == 1 else "classes"
             classes.append(f"and {view.more_classes:,} more {more}")

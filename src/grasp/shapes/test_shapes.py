@@ -21,6 +21,7 @@ from grasp.build.shapes import (
     compute_shape,
     emit_pseudo_shex,
     members_block,
+    format_share,
     membership_property,
     select_shape_view,
 )
@@ -519,7 +520,7 @@ class TestComputeShape:
                     "otherClass": uri("http://ex.org/Mammal"),
                     "count": literal("600"),
                 },
-                {  # 5/1000 instances is below min_property_share
+                {
                     "otherClass": uri("http://ex.org/Rare"),
                     "count": literal("5"),
                 },
@@ -548,7 +549,7 @@ class TestComputeShape:
         assert emit_pseudo_shex(profile, manager, shape_config) == (
             "http://ex.org/Human {\n"
             "  # other classes of the instances: 60% http://ex.org/Mammal, "
-            "and 1 more class\n"
+            "<1% http://ex.org/Rare\n"
             "  http://ex.org/name http://www.w3.org/2001/XMLSchema#string ? ;\n"
             '  # page 1 of 1, 1 outgoing property, 1 incoming (direction="in")\n'
             "}"
@@ -1174,6 +1175,12 @@ class TestOtherClasses:
             membership_property("?instance a ?c . ?c rdfs:subClassOf {CLASS}", {})
             is None
         )
+
+    def test_share_is_never_rounded_to_none_or_all(self):
+        assert format_share(0.001) == "<1%"
+        assert format_share(0.012) == "1%"
+        assert format_share(0.996) == ">99%"
+        assert format_share(1.0) == "100%"
 
     def test_query_counts_distinct_instances_of_other_classes(self):
         q = build_per_class_other_classes_query(
