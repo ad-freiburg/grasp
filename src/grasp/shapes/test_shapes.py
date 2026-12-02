@@ -22,7 +22,6 @@ from grasp.build.shapes import (
     emit_pseudo_shex,
     members_block,
     format_share,
-    membership_property,
     select_shape_view,
 )
 from grasp.configs import ShapeConfig
@@ -464,7 +463,6 @@ class TestEmitRetrievalDoc:
 class TestComputeShape:
     def test_basic(self):
         manager = make_manager()
-        manager.prefixes = {"wdt": "http://www.wikidata.org/prop/direct/"}
 
         freq_result = select(
             ["p", "tripleCount", "entityCount"],
@@ -473,12 +471,7 @@ class TestComputeShape:
                     "p": uri("http://ex.org/name"),
                     "tripleCount": literal("800"),
                     "entityCount": literal("800"),
-                },
-                {
-                    "p": uri("http://www.wikidata.org/prop/direct/P31"),
-                    "tripleCount": literal("1600"),
-                    "entityCount": literal("1000"),
-                },
+                }
             ],
         )
         lit_result = select(
@@ -545,7 +538,6 @@ class TestComputeShape:
             shape_config=shape_config,
         )
 
-        # the membership property is replaced by the other classes
         assert emit_pseudo_shex(profile, manager, shape_config) == (
             "http://ex.org/Human {\n"
             "  # other classes of the instances: 60% http://ex.org/Mammal, "
@@ -1150,32 +1142,6 @@ class TestMembersBlock:
 
 
 class TestOtherClasses:
-    def test_membership_property(self):
-        prefixes = {
-            "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-            "wdt": "http://www.wikidata.org/prop/direct/",
-        }
-        rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
-        assert membership_property("?instance a {CLASS}", prefixes) == rdf_type
-        assert membership_property("?instance rdf:type {CLASS} .", prefixes) == rdf_type
-        assert (
-            membership_property("?instance wdt:P31 {CLASS}", prefixes)
-            == "http://www.wikidata.org/prop/direct/P31"
-        )
-        assert (
-            membership_property("?instance <http://ex.org/is> {CLASS}", prefixes)
-            == "http://ex.org/is"
-        )
-        # unknown prefix or more than one triple
-        assert membership_property("?instance ex:is {CLASS}", prefixes) is None
-        assert (
-            membership_property("?instance wdt:P31/wdt:P279* {CLASS}", prefixes) is None
-        )
-        assert (
-            membership_property("?instance a ?c . ?c rdfs:subClassOf {CLASS}", {})
-            is None
-        )
-
     def test_share_is_never_rounded_to_none_or_all(self):
         assert format_share(0.001) == "<1%"
         assert format_share(0.012) == "1%"

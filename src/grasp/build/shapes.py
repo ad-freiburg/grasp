@@ -1,5 +1,4 @@
 import math
-import re
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -235,29 +234,6 @@ def build_per_class_other_classes_query(
     )
 
 
-RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
-
-
-# the property of a single triple pattern like ?instance a {CLASS}, none for
-# other patterns
-def membership_property(pattern: str, prefixes: dict[str, str]) -> str | None:
-    match = re.fullmatch(
-        r"\s*\?instance\s+(a|<[^>\s]*>|[\w-]*:[\w.-]*)\s+\{CLASS\}\s*\.?\s*",
-        pattern,
-    )
-    if match is None:
-        return None
-    term = match.group(1)
-    if term == "a":
-        return RDF_TYPE
-    if term.startswith("<") and term.endswith(">"):
-        return term[1:-1]
-    prefix, sep, local = term.partition(":")
-    if sep and prefix in prefixes:
-        return prefixes[prefix] + local
-    return None
-
-
 def build_per_class_total_query(pattern: str, class_iri: str) -> str:
     ip = distinct_members(pattern, iri_term(class_iri))
     return f"SELECT (COUNT(*) AS ?totalEntities)\nWHERE {{\n{ip}\n}}"
@@ -310,12 +286,6 @@ class DirectedMaps:
                 self.classes[p][t] += c
         for p, c in other.bnodes.items():
             self.bnodes[p] += c
-
-    def drop(self, p: str) -> None:
-        self.freq.pop(p, None)
-        self.literals.pop(p, None)
-        self.classes.pop(p, None)
-        self.bnodes.pop(p, None)
 
 
 @dataclass
@@ -1011,10 +981,6 @@ def collect_class_maps(
         )
         for row in class_rows:
             maps.other_classes[row["otherClass"]] += int(row["count"])
-        # the values of the membership property are shown as the other classes
-        membership = membership_property(instance_pattern, manager.prefixes)
-        if membership is not None:
-            maps.out.drop(membership)
     if schema_pattern is not None:
         rows = list(
             execute(build_schema_profile_query(schema_pattern, class_iri)).rows()
