@@ -41,6 +41,7 @@ from grasp.sparql.types import (
     KgItem,
     AskResult,
     Binding,
+    GraphResult,
     Position,
     Selection,
     SelectResult,
@@ -66,6 +67,7 @@ from grasp.sparql.utils import (
     get_basic_auth,
     get_qlever_endpoint,
     load_iri_and_literal_parser,
+    load_ntriples_parser,
     load_sparql_parser,
     prepare_identifier_for_sparql,
     prettify,
@@ -101,6 +103,7 @@ class KgManager:
         self.logger = get_logger(f"{self.kg.upper()} KG MANAGER")
 
         self.sparql_parser = load_sparql_parser()
+        self.ntriples_parser = load_ntriples_parser()
         self.iri_literal_parser = load_iri_and_literal_parser()
 
         self.prefixes, _, self.kg_prefixes = merge_prefixes(
@@ -160,7 +163,7 @@ class KgManager:
         force_select_result: bool = False,
         sparql_result_max_rows: int | None = None,
         truncate: bool = False,
-    ) -> SelectResult | AskResult:
+    ) -> SelectResult | AskResult | GraphResult:
         if force_select_result:
             # ask_to_select returns None if sparql is not an ask query
             sparql = ask_to_select(sparql, self.sparql_parser) or sparql
@@ -171,6 +174,8 @@ class KgManager:
         return execute(
             sparql,
             self.endpoint,
+            self.sparql_parser,
+            self.ntriples_parser,
             request_timeout,
             read_timeout,
             max_retries,
@@ -191,7 +196,7 @@ class KgManager:
 
     def sparql_result_table(
         self,
-        result: SelectResult,
+        result: SelectResult | GraphResult,
         show_top_rows: int = 5,
         show_bottom_rows: int = 5,
         show_left_columns: int = 5,
@@ -285,7 +290,7 @@ class KgManager:
 
     def format_sparql_result_summary(
         self,
-        result: SelectResult,
+        result: SelectResult | GraphResult,
         show_top_rows: int = 5,
         show_bottom_rows: int = 5,
         show_left_columns: int = 5,

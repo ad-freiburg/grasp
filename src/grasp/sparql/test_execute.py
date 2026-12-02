@@ -244,3 +244,37 @@ class TestServerTimeout:
         manager.execute_sparql("ASK { ?s ?p ?o }", (6.0, 30.0))
         manager.execute_sparql("ASK { ?s ?p ?o }", None)
         assert [data["timeout"] for data in posted] == ["30000ms", "12h"]
+
+
+def test_graph_result_for_construct_and_describe(monkeypatch):
+    accepted: list[str] = []
+
+    def post(endpoint, headers, **kwargs):
+        accepted.append(headers["Accept"])
+        if headers["Accept"] == ResultFormat.NTRIPLES:
+            return _FakeTriplesResponse("<http://ex/s> <http://ex/p> <http://ex/o> .\n")
+
+        data = {
+            "head": {"vars": ["s", "p", "o"]},
+            "results": {"bindings": []},
+        }
+        return _FakeResponse(data)
+
+    monkeypatch.setattr("grasp.sparql.execute.requests.post", post)
+    manager = KgManager("test", endpoint="http://test")
+
+    for sparql in [
+        "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }",
+        "DESCRIBE ?s WHERE { ?s ?p ?o }",
+    ]:
+        result = manager.execute_sparql(sparql)
+        assert isinstance(result, GraphResult)
+        assert len(result) == 1
+
+    result = manager.execute_sparql("SELECT ?s ?p ?o WHERE { ?s ?p ?o }")
+    assert not isinstance(result, GraphResult)
+    assert accepted == [
+        ResultFormat.NTRIPLES,
+        ResultFormat.NTRIPLES,
+        ResultFormat.JSON,
+    ]

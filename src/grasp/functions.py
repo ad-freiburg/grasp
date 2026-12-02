@@ -20,6 +20,7 @@ from grasp.sparql.types import (
     KgItem,
     AskResult,
     Binding,
+    GraphResult,
     TermKind,
     Position,
     Selection,
@@ -1086,9 +1087,9 @@ class BooleanResult(ToolCallResult):
 class ExecutionResult:
     sparql: str
     formatted: str
-    result: SelectResult | AskResult | None = None
-    # the shown part of a select result with at least one row, or the
-    # result of an ask query
+    result: SelectResult | AskResult | GraphResult | None = None
+    # the shown part of a select or graph result with at least one row, or
+    # the result of an ask query
     structured: TableResult | BooleanResult | None = None
 
     def tool_result(self) -> ToolCallResult:
@@ -1098,7 +1099,7 @@ class ExecutionResult:
 
 def sparql_result_view(
     manager: KgManager,
-    result: SelectResult | AskResult,
+    result: SelectResult | AskResult | GraphResult,
     show_top_rows: int = 5,
     show_bottom_rows: int = 5,
     show_left_columns: int = 5,
@@ -1108,16 +1109,29 @@ def sparql_result_view(
     time: float | None = None,
     summary: str | None = None,
 ) -> ToolCallResult:
-    # the part of a result shown to the model: a table for a select result
-    # with rows, a boolean for an ask result, only the formatted string
+    # the part of a result shown to the model: a table for a select or graph
+    # result with rows, a boolean for an ask result, only the formatted string
     # otherwise; summary replaces the default one about the result size
+    tmf = f" in {time:.2f}s" if time is not None else ""
     if isinstance(result, AskResult):
-        tmf = f" in {time:.2f}s" if time is not None else ""
         return BooleanResult(
             formatted=f"Got result{tmf}:\n{result.boolean}",
             summary=f"Got result{tmf}",
             value=result.boolean,
         )
+
+    if isinstance(result, GraphResult):
+        column_names = column_names or ["subject", "property", "object"]
+        if summary is None:
+            comp = "" if result.complete else "more than "
+            num = len(result)
+            summary = f"Got {comp}{num:,} triple{'s' * (num != 1)}{tmf}"
+            if num > show_top_rows + show_bottom_rows:
+                last = f" and last {show_bottom_rows}" if show_bottom_rows else ""
+                summary += (
+                    f", showing the first {show_top_rows}{last} below, "
+                    "use LIMIT and OFFSET to see others"
+                )
 
     if summary is None:
         summary = manager.format_sparql_result_summary(
@@ -1189,11 +1203,11 @@ def execute_sparql(
     diff = time.monotonic() - start
     top_rows = bottom_rows = math.ceil(max_rows / 2)
     half_columns = math.ceil(max_columns / 2)
-    if isinstance(result, SelectResult) and not result.complete:
+    if isinstance(result, (SelectResult, GraphResult)) and not result.complete:
         # the last rows read are not the last rows of the result
         top_rows, bottom_rows = max_rows, 0
 
-    if isinstance(result, SelectResult) and known is not None:
+    if isinstance(result, (SelectResult, GraphResult)) and known is not None:
         # only update with the bindings shown to the model
         shown_vars = result.variables[:half_columns] + result.variables[-half_columns:]
         rows = (

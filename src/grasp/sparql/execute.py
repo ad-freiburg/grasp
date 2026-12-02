@@ -21,6 +21,7 @@ from grasp.sparql.utils import (
     SparqlException,
     load_ntriples_parser,
     parse_string,
+    query_type,
 )
 
 
@@ -230,6 +231,8 @@ def backend_params(
 def execute(
     sparql: str,
     endpoint: str,
+    sparql_parser: LR1Parser,
+    ntriples_parser: LR1Parser | None = None,
     request_timeout: float | tuple[float, float] | None = REQUEST_TIMEOUT,
     read_timeout: float | None = READ_TIMEOUT,
     max_retries: int = 0,
@@ -240,11 +243,17 @@ def execute(
     backend: str = "other",
     truncate: bool = False,
     **kwargs: Any,
-) -> SelectResult | AskResult:
+) -> SelectResult | AskResult | GraphResult:
     if headers is None:
         headers = {}
     if params is None:
         params = {}
+
+    # construct and describe queries return a graph, read as n-triples
+    if query_type(sparql, sparql_parser) in ("construct", "describe"):
+        result_format = ResultFormat.NTRIPLES
+    else:
+        result_format = ResultFormat.JSON
 
     max_retries = max(0, max_retries)
     for i in range(max_retries + 1):
@@ -253,7 +262,7 @@ def execute(
                 endpoint,
                 headers={
                     "Content-Type": "application/x-www-form-urlencoded",
-                    "Accept": ResultFormat.JSON,
+                    "Accept": result_format,
                     "User-Agent": "grasp-rdf",
                     **headers,
                 },
@@ -271,16 +280,15 @@ def execute(
 
             response.raise_for_status()
 
-            result = stream_result(
+            return stream_result(
                 sparql,
                 response,
-                seconds=read_timeout,
-                sparql_result_max_rows=sparql_result_max_rows,
-                truncate=truncate,
+                result_format,
+                ntriples_parser,
+                read_timeout,
+                sparql_result_max_rows,
+                truncate,
             )
-            # json results are select or ask results
-            assert not isinstance(result, GraphResult)
-            return result
 
         except SparqlExecuteException as e:
             # retry if not last retry

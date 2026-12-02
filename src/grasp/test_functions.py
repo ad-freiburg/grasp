@@ -14,7 +14,14 @@ from grasp.functions import (
 from grasp.manager import KgManager
 from grasp.manager.normalizer import Normalizer
 from grasp.manager.utils import find_longest_prefix, get_common_sparql_prefixes
-from grasp.sparql.types import Binding, KgItem, Selection, SelectResult, TermKind
+from grasp.sparql.types import (
+    Binding,
+    GraphResult,
+    KgItem,
+    Selection,
+    SelectResult,
+    TermKind,
+)
 from grasp.sparql.utils import load_iri_and_literal_parser, load_sparql_parser
 from grasp.utils import FunctionCallException
 
@@ -206,4 +213,32 @@ def test_execute_incomplete_result(monkeypatch):
         10,
     ).formatted
     assert "more than 20 rows" in formatted and "the first 10 rows" in formatted
+    assert "value9" in formatted and "value19" not in formatted
+
+
+def test_execute_construct_result(monkeypatch):
+    manager = KgManager("example", endpoint="http://example.org/sparql")
+    result = GraphResult(
+        [
+            (
+                Binding("uri", "http://example.org/s"),
+                Binding("uri", "http://example.org/p"),
+                Binding("literal", f"value{i}"),
+            )
+            for i in range(20)
+        ]
+    )
+    monkeypatch.setattr(manager, "execute_sparql", lambda *args, **kwargs: result)
+    sparql = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }"
+
+    formatted = execute_sparql([manager], "example", sparql, 10, 10).formatted
+    assert "Got 20 triples" in formatted
+    assert "showing the first 5 and last 5 below" in formatted
+    assert "LIMIT and OFFSET" in formatted
+    assert "subject" in formatted and "value19" in formatted
+
+    result.complete = False
+    formatted = execute_sparql([manager], "example", sparql, 10, 10).formatted
+    assert "Got more than 20 triples" in formatted
+    assert "showing the first 10 below" in formatted
     assert "value9" in formatted and "value19" not in formatted

@@ -9,6 +9,7 @@ from collections import Counter
 from logging import Logger
 from pathlib import Path
 
+from grammar_utils.parse import LR1Parser  # type: ignore
 from pydantic import BaseModel, Field
 from tqdm import tqdm
 from universal_ml_utils.io import dump_json, load_json, load_jsonl
@@ -20,7 +21,7 @@ from grasp.manager.utils import get_common_sparql_prefixes, load_kg_info, merge_
 from grasp.model import FunctionDefinition, Message, get_model
 from grasp.model.base import Model
 from grasp.sparql.metrics import f1_score
-from grasp.sparql.types import AskResult, SelectResult
+from grasp.sparql.types import AskResult, GraphResult, SelectResult
 from grasp.sparql.execute import execute
 from grasp.sparql.utils import (
     get_basic_auth,
@@ -47,6 +48,7 @@ def get_evaluation_file(prediction_file: str) -> str:
 def get_result_or_error(
     sparql: str,
     endpoint: str,
+    sparql_parser: LR1Parser,
     timeout: float = 300.0,
     sparql_result_max_rows: int | None = None,
     auth: tuple[str, str] | None = None,
@@ -55,14 +57,19 @@ def get_result_or_error(
         result = execute(
             sparql,
             endpoint,
+            sparql_parser,
             request_timeout=timeout,
             read_timeout=timeout,
             sparql_result_max_rows=sparql_result_max_rows,
             auth=auth,
         )
-        return result, None
     except Exception as e:
         return None, str(e)
+
+    if isinstance(result, GraphResult):
+        return None, "CONSTRUCT and DESCRIBE queries are not evaluated"
+
+    return result, None
 
 
 def get_result_size(result: SelectResult | AskResult | None) -> int:
@@ -179,6 +186,7 @@ def evaluate_f1(
         target_result, target_err = get_result_or_error(
             sparql,
             endpoint,
+            sparql_parser,
             timeout,
             sparql_result_max_rows,
             auth,
@@ -207,6 +215,7 @@ def evaluate_f1(
             pred_result, pred_err = get_result_or_error(
                 sparql,
                 endpoint,
+                sparql_parser,
                 timeout,
                 sparql_result_max_rows,
                 auth,
