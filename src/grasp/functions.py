@@ -25,7 +25,7 @@ from grasp.sparql.types import (
     Position,
     Selection,
     SelectResult,
-    SelectRow,
+    Row,
     iri_indices,
     TableColumn,
     TableRow,
@@ -1046,7 +1046,7 @@ def update_known_from_alts(
             known.add(denorm)
 
 
-def row_iris(rows: Iterable[SelectRow]) -> list[str]:
+def row_iris(rows: Iterable[Row]) -> list[str]:
     return [
         binding.identifier()
         for row in rows
@@ -1357,7 +1357,7 @@ SELECT ?s ?p ?o WHERE {{
 
 # popular and diverse triples first, by the ids of the indices
 # (lower id means more popular)
-def order_triples(rows: Iterable[SelectRow], manager: KgManager) -> list[int]:
+def order_triples(rows: Iterable[Row], manager: KgManager) -> list[int]:
     def index_rank(bnd: Binding, index_names: list[str]) -> float:
         for index_name in index_names:
             norm = manager.normalize(bnd.identifier(), index_name)
@@ -1375,7 +1375,7 @@ def order_triples(rows: Iterable[SelectRow], manager: KgManager) -> list[int]:
 
     # sort by property, then by subject or object, which are ranked as
     # entities or else as classes
-    def sort_key(row: SelectRow) -> tuple[float, float]:
+    def sort_key(row: Row) -> tuple[float, float]:
         ps = index_rank(row["p"], ["properties"])
         es = min(
             index_rank(row["s"], ["entities", "classes"]),

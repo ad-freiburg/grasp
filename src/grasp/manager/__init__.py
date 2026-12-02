@@ -45,7 +45,7 @@ from grasp.sparql.types import (
     Position,
     Selection,
     SelectResult,
-    SelectRow,
+    Row,
     STANDARD_INDEX_NAMES,
     iri_indices,
     TableColumn,
@@ -222,7 +222,7 @@ class KgManager:
         if right_start > left_end:
             columns = columns[:left_end] + [None] + columns[right_start:]
 
-        def table_row(row: SelectRow) -> TableRow:
+        def table_row(row: Row) -> TableRow:
             return {var: self.table_value(val) for var, val in row.items()}
 
         top_end = min(show_top_rows, result.num_rows)

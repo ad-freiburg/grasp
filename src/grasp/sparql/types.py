@@ -163,7 +163,8 @@ class Binding:
         return self.identifier()
 
 
-SelectRow = dict[str, Binding]
+# a row of a query result, the bindings by variable
+Row = dict[str, Binding]
 
 # subject, property and object of a triple
 Triple = tuple[Binding, Binding, Binding]
@@ -227,7 +228,7 @@ class SelectResult:
             bindings = tuple(row[var] for var in self.variables if var in row)
             yield bindings
 
-    def rows(self, start: int = 0, end: int | None = None) -> Iterator[SelectRow]:
+    def rows(self, start: int = 0, end: int | None = None) -> Iterator[Row]:
         start = max(start, 0)
 
         if end is None:
@@ -284,7 +285,7 @@ class GraphResult:
     def __len__(self) -> int:
         return len(self.triples)
 
-    def rows(self, start: int = 0, end: int | None = None) -> Iterator[SelectRow]:
+    def rows(self, start: int = 0, end: int | None = None) -> Iterator[Row]:
         for triple in self.triples[start:end]:
             yield dict(zip(self.variables, triple))
 
