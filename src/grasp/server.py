@@ -76,7 +76,7 @@ def shorten_base64_inputs(value: Any) -> Any:
     if isinstance(value, list):
         return [shorten_base64_inputs(item) for item in value]
     if isinstance(value, str) and (value.startswith("data:image") or value.startswith("data:audio")):
-        return f"{value[:30]}..." if len(value > 33) else value
+        return f"{value[:30]}..." if len(value) > 33 else value
     return value
 
 
