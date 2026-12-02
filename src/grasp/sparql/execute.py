@@ -7,11 +7,19 @@ from grammar_utils.parse import LR1Parser  # type: ignore
 from ijson.common import ObjectBuilder
 from requests.exceptions import JSONDecodeError
 
-from grasp.sparql.types import AskResult, Binding, SelectResult, Triple
+from grasp.sparql.types import (
+    AskResult,
+    Binding,
+    GraphResult,
+    ResultFormat,
+    SelectResult,
+    Triple,
+)
 from grasp.sparql.utils import (
     READ_TIMEOUT,
     REQUEST_TIMEOUT,
     SparqlException,
+    load_ntriples_parser,
     parse_string,
 )
 
@@ -39,45 +47,12 @@ class SparqlExecuteException(SparqlException):
         return self.status_code is not None and int(self.status_code / 100) == 5
 
 
-def read_rows[T](
-    sparql: str,
-    rows: Iterator[T],
-    seconds: float | None = None,
-    sparql_result_max_rows: int | None = None,
-    truncate: bool = False,
-) -> tuple[list[T], bool]:
-    # the rows of a result up to the row limit, and whether they are complete
-    start = time.monotonic()
-    read: list[T] = []
-    for row in rows:
-        if seconds and time.monotonic() - start > seconds:
-            raise SparqlExecuteException(
-                f"Took longer than {seconds} seconds to read SPARQL result",
-                sparql,
-            )
-
-        if sparql_result_max_rows is not None and len(read) >= sparql_result_max_rows:
-            if truncate:
-                # the rest of the result is not read
-                return read, False
-
-            raise SparqlExecuteException(
-                f"SPARQL result exceeded {sparql_result_max_rows:,} rows",
-                sparql,
-            )
-
-        read.append(row)
-
-    return read, True
-
-
-def stream_json(
-    sparql: str,
+def json_rows(
     response: requests.Response,
-    seconds: float | None = None,
-    sparql_result_max_rows: int | None = None,
-    truncate: bool = False,
-) -> dict:
+    head: dict,
+) -> Iterator[dict]:
+    # the rows of a SPARQL JSON result, its variables and the boolean of an
+    # ask result go to head
     class Stream:
         def __init__(self, response: requests.Response) -> None:
             self.stream = response.iter_content(chunk_size=None)
@@ -88,59 +63,35 @@ def stream_json(
 
             return next(self.stream, b"")
 
-    variables: list[str] = []
-    boolean: list[bool] = []
+    row_builder: ObjectBuilder | None = None
+    row_depth = 0
+    for prefix, event, value in ijson.parse(Stream(response)):
+        if prefix == "head.vars.item" and event == "string":
+            head["vars"].append(value)
+            continue
 
-    def rows() -> Iterator[dict]:
-        row_builder: ObjectBuilder | None = None
-        row_depth = 0
-        for prefix, event, value in ijson.parse(Stream(response)):
-            if prefix == "head.vars.item" and event == "string":
-                variables.append(value)
-                continue
+        if prefix == "boolean" and event == "boolean":
+            head["boolean"] = value
+            return
 
-            if prefix == "boolean" and event == "boolean":
-                boolean.append(value)
-                return
-
-            if prefix == "results.bindings.item" and event == "start_map":
-                row_builder = ObjectBuilder()
-                row_builder.event(event, value)
-                row_depth = 1
-                continue
-
-            if row_builder is None:
-                continue
-
+        if prefix == "results.bindings.item" and event == "start_map":
+            row_builder = ObjectBuilder()
             row_builder.event(event, value)
-            if event in ("start_map", "start_array"):
-                row_depth += 1
-            elif event in ("end_map", "end_array"):
-                row_depth -= 1
+            row_depth = 1
+            continue
 
-            if row_depth == 0:
-                yield row_builder.value  # type: ignore
-                row_builder = None
+        if row_builder is None:
+            continue
 
-    try:
-        bindings, complete = read_rows(
-            sparql,
-            rows(),
-            seconds,
-            sparql_result_max_rows,
-            truncate,
-        )
-    finally:
-        response.close()
+        row_builder.event(event, value)
+        if event in ("start_map", "start_array"):
+            row_depth += 1
+        elif event in ("end_map", "end_array"):
+            row_depth -= 1
 
-    if boolean:
-        return {"boolean": boolean[0]}
-
-    return {
-        "head": {"vars": variables},
-        "results": {"bindings": bindings},
-        "complete": complete,
-    }
+        if row_depth == 0:
+            yield row_builder.value  # type: ignore
+            row_builder = None
 
 
 def unescape_ntriples(value: str) -> str:
@@ -169,55 +120,96 @@ def ntriples_binding(term: dict) -> Binding:
     return Binding("literal", value, datatype=datatype)
 
 
-def stream_ntriples(
+def ntriples_rows(
     sparql: str,
     response: requests.Response,
     parser: LR1Parser,
+) -> Iterator[Triple]:
+    # the distinct triples of an N-Triples result
+    seen = set()
+    # line breaks within N-Triples terms are escaped
+    for line in response.iter_lines(delimiter=b"\n"):
+        line = line.decode().strip()
+        if not line or line in seen:
+            continue
+
+        try:
+            parse, _ = parse_string(
+                line,
+                parser,
+                collapse_single=True,
+                skip_empty=True,
+            )
+        except Exception as e:
+            raise SparqlExecuteException(
+                f"Invalid N-Triples line in SPARQL result: {line}",
+                sparql,
+            ) from e
+
+        seen.add(line)
+        subject, predicate, obj, _ = parse["children"]
+        yield (
+            ntriples_binding(subject),
+            ntriples_binding(predicate),
+            ntriples_binding(obj),
+        )
+
+
+def stream_result(
+    sparql: str,
+    response: requests.Response,
+    result_format: ResultFormat = ResultFormat.JSON,
+    ntriples_parser: LR1Parser | None = None,
     seconds: float | None = None,
     sparql_result_max_rows: int | None = None,
     truncate: bool = False,
-) -> tuple[list[Triple], bool]:
-    # the distinct triples of an N-Triples result, and whether they are
-    # complete
-    def triples() -> Iterator[Triple]:
-        seen = set()
-        # line breaks within N-Triples terms are escaped
-        for line in response.iter_lines(delimiter=b"\n"):
-            line = line.decode().strip()
-            if not line or line in seen:
-                continue
-
-            try:
-                parse, _ = parse_string(
-                    line,
-                    parser,
-                    collapse_single=True,
-                    skip_empty=True,
-                )
-            except Exception as e:
-                raise SparqlExecuteException(
-                    f"Invalid N-Triples line in SPARQL result: {line}",
-                    sparql,
-                ) from e
-
-            seen.add(line)
-            subject, predicate, obj, _ = parse["children"]
-            yield (
-                ntriples_binding(subject),
-                ntriples_binding(predicate),
-                ntriples_binding(obj),
+) -> SelectResult | AskResult | GraphResult:
+    head: dict = {"vars": []}
+    match result_format:
+        case ResultFormat.JSON:
+            rows = json_rows(response, head)
+        case ResultFormat.NTRIPLES:
+            rows = ntriples_rows(
+                sparql,
+                response,
+                ntriples_parser or load_ntriples_parser(),
             )
 
+    start = time.monotonic()
+    read: list = []
+    complete = True
     try:
-        return read_rows(
-            sparql,
-            triples(),
-            seconds,
-            sparql_result_max_rows,
-            truncate,
-        )
+        for row in rows:
+            if seconds and time.monotonic() - start > seconds:
+                raise SparqlExecuteException(
+                    f"Took longer than {seconds} seconds to read SPARQL result",
+                    sparql,
+                )
+
+            if (
+                sparql_result_max_rows is not None
+                and len(read) >= sparql_result_max_rows
+            ):
+                if not truncate:
+                    raise SparqlExecuteException(
+                        f"SPARQL result exceeded {sparql_result_max_rows:,} rows",
+                        sparql,
+                    )
+
+                # the rest of the result is not read
+                complete = False
+                break
+
+            read.append(row)
     finally:
         response.close()
+
+    if result_format == ResultFormat.NTRIPLES:
+        return GraphResult(read, complete)
+    elif "boolean" in head:
+        return AskResult(head["boolean"])
+
+    return SelectResult(head["vars"], read, complete)
 
 
 def backend_params(
@@ -261,7 +253,7 @@ def execute(
                 endpoint,
                 headers={
                     "Content-Type": "application/x-www-form-urlencoded",
-                    "Accept": "application/sparql-results+json",
+                    "Accept": ResultFormat.JSON,
                     "User-Agent": "grasp-rdf",
                     **headers,
                 },
@@ -279,18 +271,15 @@ def execute(
 
             response.raise_for_status()
 
-            res = stream_json(
+            result = stream_result(
                 sparql,
                 response,
-                read_timeout,
-                sparql_result_max_rows,
-                truncate,
+                seconds=read_timeout,
+                sparql_result_max_rows=sparql_result_max_rows,
+                truncate=truncate,
             )
-            if "boolean" in res:
-                return AskResult(res["boolean"])
-
-            result = SelectResult.from_json(res)
-            result.complete = res["complete"]
+            # json results are select or ask results
+            assert not isinstance(result, GraphResult)
             return result
 
         except SparqlExecuteException as e:
