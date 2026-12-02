@@ -351,6 +351,7 @@ def main(args: argparse.Namespace) -> None:
             result, err = get_result_or_error(
                 sparql,
                 manager.endpoint,
+                manager.sparql_parser,
                 args.f1_timeout,
                 args.max_result_rows,
                 manager.auth,

@@ -68,6 +68,7 @@ from grasp.manager import KgManager
 from grasp.sparql.metrics import f1_score
 from grasp.sparql.types import (
     AskResult,
+    GraphResult,
     Selection,
     SelectResult,
     format_kg_item,
@@ -716,7 +717,8 @@ def select_iris(
                     request_timeout=(3.5, 6.0),
                     read_timeout=3.0,
                 )
-                reject = result.is_empty
+                # graphs are not evaluated
+                reject = isinstance(result, GraphResult) or result.is_empty
             except SparqlExecuteException as e:
                 logger.warning(f"Error executing final SPARQL to check emptiness:\n{e}")
                 reject = e.is_client_error
@@ -1034,11 +1036,14 @@ def generate(
     if use_oracle_correctness:
         try:
             assert gold_sparql is not None
-            gold_result = manager.execute_sparql(
+            result = manager.execute_sparql(
                 gold_sparql,
                 request_timeout=(3.5, 6.0),
                 read_timeout=3.0,
             )
+            # graphs are not evaluated
+            if not isinstance(result, GraphResult):
+                gold_result = result
         except Exception as e:
             logger.warning(f"Oracle correctness: failed to execute gold query:\n{e}")
             gold_result = None
@@ -1056,6 +1061,8 @@ def generate(
             )
         except Exception as e:
             logger.debug(f"Oracle correctness: candidate failed to execute:\n{e}")
+            return 0.0
+        if isinstance(pred_result, GraphResult):
             return 0.0
         return f1_score(pred_result, gold_result)
 

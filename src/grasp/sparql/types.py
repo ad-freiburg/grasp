@@ -262,11 +262,31 @@ class SelectResult:
         return AskResult(not self.is_empty)
 
 
-# the result of a construct or describe query
+# the result of a construct or describe query, shown like a select result
+# with the variables s, p and o
 @dataclass
 class GraphResult:
     triples: list[Triple]
     complete: bool = True
+
+    @property
+    def variables(self) -> list[str]:
+        return ["s", "p", "o"]
+
+    @property
+    def num_rows(self) -> int:
+        return len(self.triples)
+
+    @property
+    def num_columns(self) -> int:
+        return 3
+
+    def __len__(self) -> int:
+        return len(self.triples)
+
+    def rows(self, start: int = 0, end: int | None = None) -> Iterator[SelectRow]:
+        for triple in self.triples[start:end]:
+            yield dict(zip(self.variables, triple))
 
 
 @dataclass
