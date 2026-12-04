@@ -5,6 +5,7 @@ from grasp.utils import FunctionCallException
 from grasp.build.shapes import (
     ClassMaps,
     build_per_class_incoming_source_query,
+    build_per_class_other_classes_query,
     build_per_class_property_frequency_query,
     build_per_class_range_profile_query,
     build_schema_class_query,
@@ -20,6 +21,7 @@ from grasp.build.shapes import (
     compute_shape,
     emit_pseudo_shex,
     members_block,
+    format_share,
     select_shape_view,
 )
 from grasp.configs import ShapeConfig
@@ -504,6 +506,19 @@ class TestComputeShape:
                 }
             ],
         )
+        classes_result = select(
+            ["otherClass", "count"],
+            [
+                {
+                    "otherClass": uri("http://ex.org/Mammal"),
+                    "count": literal("600"),
+                },
+                {
+                    "otherClass": uri("http://ex.org/Rare"),
+                    "count": literal("5"),
+                },
+            ],
+        )
         total_result = select(["totalEntities"], [{"totalEntities": literal("1000")}])
         manager.execute_sparql.side_effect = [
             total_result,
@@ -512,6 +527,7 @@ class TestComputeShape:
             range_result,
             in_freq_result,
             in_source_result,
+            classes_result,
         ]
 
         shape_config = ShapeConfig()
@@ -520,6 +536,15 @@ class TestComputeShape:
             manager,
             instance_pattern="?instance wdt:P31 {CLASS} .",
             shape_config=shape_config,
+        )
+
+        assert emit_pseudo_shex(profile, manager, shape_config) == (
+            "http://ex.org/Human {\n"
+            "  # other classes of the instances: 60% http://ex.org/Mammal, "
+            "<1% http://ex.org/Rare\n"
+            "  http://ex.org/name http://www.w3.org/2001/XMLSchema#string ? ;\n"
+            '  # page 1 of 1, 1 outgoing property, 1 incoming (direction="in")\n'
+            "}"
         )
 
         # inverse edges render with a leading ^ and carry no cardinality tag,
@@ -535,7 +560,7 @@ class TestComputeShape:
         manager = make_manager()
         total_result = select(["totalEntities"], [{"totalEntities": literal("5000")}])
         empty = select(["p"], [])
-        manager.execute_sparql.side_effect = [total_result] + [empty] * 5
+        manager.execute_sparql.side_effect = [total_result] + [empty] * 6
 
         profile = compute_shape(
             "http://ex.org/Human",
@@ -796,6 +821,7 @@ class TestComputeShape:
             range_result,
             empty_in_freq,
             empty_in_source,
+            select(["otherClass", "count"], []),
             schema_result,
         ]
 
@@ -809,9 +835,9 @@ class TestComputeShape:
             shape_config=shape_config,
         )
 
-        # the total + 5 instance-side queries (freq, literals, ranges,
-        # incoming freq, incoming sources) + 1 schema query
-        assert manager.execute_sparql.call_count == 7
+        # the total + 6 instance-side queries (freq, literals, ranges,
+        # incoming freq, incoming sources, other classes) + 1 schema query
+        assert manager.execute_sparql.call_count == 8
         out = emit_pseudo_shex(profile, manager, shape_config)
         assert "http://ex.org/name" in out  # high coverage instance prop kept
         assert "http://ex.org/schemaOnly" in out  # schema-only prop kept (no usage)
@@ -1113,3 +1139,45 @@ class TestMembersBlock:
         sample = InstanceSample(total=1_000, limit=100, windows=1, ordered=False)
         block = members_block(self.PATTERN, self.CLASS, sample=sample)
         assert block.count("LIMIT 100 OFFSET 0") == 1
+
+
+class TestOtherClasses:
+    def test_share_is_never_rounded_to_none_or_all(self):
+        assert format_share(0.001) == "<1%"
+        assert format_share(0.012) == "1%"
+        assert format_share(0.996) == ">99%"
+        assert format_share(1.0) == "100%"
+
+    def test_query_counts_distinct_instances_of_other_classes(self):
+        q = build_per_class_other_classes_query(
+            "?instance a {CLASS}",
+            "http://ex.org/Human",
+        )
+        assert "SELECT DISTINCT ?instance ?otherClass" in q
+        assert "?instance a ?otherClass" in q
+        assert "?otherClass != <http://ex.org/Human>" in q
+
+    def test_shown_only_above_the_first_outgoing_page(self):
+        manager = make_manager()
+        shape_config = ShapeConfig()
+        profile = make_profile()
+        profile.total_entities = 500
+        profile.other_classes = [
+            TargetClass(
+                iri="http://ex.org/Mammal",
+                short_iri="ex:Mammal",
+                triple_count=500,
+            )
+        ]
+        profile.other_class_count = 3
+        line = "# other classes of the instances: 100% ex:Mammal, and 2 more classes"
+        assert line in emit_pseudo_shex(profile, manager, shape_config, k=1)
+        assert line not in emit_pseudo_shex(profile, manager, shape_config, k=1, page=2)
+        assert line not in emit_pseudo_shex(
+            profile,
+            manager,
+            shape_config,
+            direction="in",
+        )
+        selection = select_shape_view(profile, shape_config, 1)
+        assert "http://ex.org/Mammal" in collect_iris(selection, manager)
