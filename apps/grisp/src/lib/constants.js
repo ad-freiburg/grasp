@@ -33,8 +33,6 @@ const RAW = __API_BASE__.replace(/\/+$/, '');
 const isAbsoluteUrl = /^https?:\/\//.test(RAW);
 const API_BASE = isAbsoluteUrl ? RAW : RAW.replace(/^\/+/, '');
 
-export const getApiBase = () => API_BASE;
-
 export const wsEndpoint = () => {
   if (isAbsoluteUrl) {
     return API_BASE.replace(/^http/, 'ws') + '/live';
@@ -46,5 +44,4 @@ export const wsEndpoint = () => {
   return `${wsProtocol}//${resolved.host}${resolved.pathname}/live`;
 };
 
-export const configEndpoint = () => `${API_BASE}/config`;
 export const kgEndpoint = () => `${API_BASE}/knowledge_graphs`;

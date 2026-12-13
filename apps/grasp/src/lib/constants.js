@@ -1,16 +1,5 @@
 /* global __API_BASE__, __MATERIAL_URL__, __QLEVER_HOSTS__ */
 
-export const APP_COLORS = Object.freeze({
-  uniBlue: '#344A9A',
-  uniDarkBlue: '#000149',
-  uniRed: '#C1002A',
-  uniGray: '#B4B4B4',
-  uniGreen: '#00A082',
-  uniYellow: '#BEAA3C',
-  uniPink: '#A35394',
-  surface: '#FFFFFF'
-});
-
 export const BRAND_LINKS = Object.freeze({
   chair: 'https://ad.cs.uni-freiburg.de',
   repo: 'https://github.com/ad-freiburg/grasp',
@@ -33,8 +22,6 @@ export const BRAND_LINKS = Object.freeze({
 const RAW = __API_BASE__.replace(/\/+$/, '');
 const isAbsoluteUrl = /^https?:\/\//.test(RAW);
 const API_BASE = isAbsoluteUrl ? RAW : RAW.replace(/^\/+/, '');
-
-export const getApiBase = () => API_BASE;
 
 export const TASKS = Object.freeze([
   {
