@@ -1,6 +1,6 @@
 # GRASP Website (SvelteKit)
 
-SvelteKit port of the GRASP conversational interface. The project mirrors the existing Flutter-based web app while relying on semantic HTML, accessible styling, and a lightweight Svelte component layer.
+SvelteKit web app for the GRASP conversational interface, built with semantic HTML, accessible styling, and a lightweight Svelte component layer.
 
 ## Requirements
 
