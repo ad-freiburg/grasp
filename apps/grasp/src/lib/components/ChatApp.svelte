@@ -110,7 +110,6 @@ let running = false;
   let cancelling = false;
   let socket;
   let persistedSelectedKgs = initialKgSeed;
-  let composerWrapperEl;
   let composerOffset = 0;
   const COMPOSER_OFFSET_BUFFER = 0;
   let pendingCancelSignal = false;
@@ -1125,7 +1124,7 @@ let running = false;
         />
       {/if}
 
-      <div class="composer-wrapper" class:composer-wrapper--sticky={hasHistory} bind:this={composerWrapperEl}>
+      <div class="composer-wrapper" class:composer-wrapper--sticky={hasHistory}>
         <Composer
           bind:value={composerValue}
           on:submit={handleSubmit}

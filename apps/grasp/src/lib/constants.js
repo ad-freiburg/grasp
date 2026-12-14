@@ -62,7 +62,7 @@ export const STT_TASKS = Object.freeze(['sparql-qa', 'general-qa', 'entity-linki
 // time via the QLEVER_HOSTS env var (see vite.config.js). An entry is either an
 // exact host or a wildcard suffix ('*.qlever.dev' or '.qlever.dev'), which
 // matches any subdomain but not the bare domain. An empty list hides the button.
-export const QLEVER_HOSTS = Object.freeze(
+const QLEVER_HOSTS = Object.freeze(
   __QLEVER_HOSTS__.map((host) => host.trim().toLowerCase()).filter(Boolean)
 );
 
@@ -85,7 +85,7 @@ export const isQleverHost = (host) => {
 // break Safari, which ignores an injected <base> for dynamically imported
 // modules — see nginx.conf.)
 
-export const endpointFor = (path) => {
+const endpointFor = (path) => {
   if (isAbsoluteUrl || typeof window === 'undefined') {
     return `${API_BASE}${path}`;
   }
