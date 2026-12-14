@@ -1,6 +1,6 @@
 // DOM ranges for character spans of the text content of an element, e.g.
 // spans the server computed for a SPARQL query shown in the element
-export function spanRanges(element, spans) {
+function spanRanges(element, spans) {
   if (!element) return [];
   const nodes = [];
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);

@@ -20,7 +20,6 @@
   const result = out?.result ?? null;
   // element containing the query, for highlighting hovered query items
   let queryEl;
-  const formatted = out?.formatted ?? null;
   const endpoint = out?.endpoint ?? null;
 </script>
 

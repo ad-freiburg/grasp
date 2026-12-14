@@ -368,10 +368,6 @@
     stickToBottom = nearBottom;
   }
 
-  function scrollToTop() {
-    listEl?.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
   function scrollToBottom() {
     if (!listEl) return;
     stickToBottom = true;
@@ -417,7 +413,6 @@
         {@const isExpanded = expandedHistories.has(historyIndex)}
         {@const isCurrentAndRunning = running && historyIndex === histories.length - 1}
         {@const hasOutput = history.some(m => m?.type === 'output')}
-        {@const isCompleted = hasOutput && !isCurrentAndRunning}
 
         <!-- Input message -->
         {#if history[0]?.type === 'input'}

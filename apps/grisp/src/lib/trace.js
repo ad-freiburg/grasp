@@ -14,7 +14,7 @@ export function circled(step) {
   return step < 20 ? String.fromCharCode(0x2460 + step) : `(${step + 1})`;
 }
 
-export function failReason(reason) {
+function failReason(reason) {
   return FAIL_REASONS[reason] ?? reason ?? 'failed';
 }
 

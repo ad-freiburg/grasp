@@ -418,7 +418,7 @@ function deriveQleverLink() {
   <div
     class="share-modal-backdrop"
     role="presentation"
-    on:click={handleModalBackdropClick}
+    on:pointerdown={handleModalBackdropClick}
   >
     <div
       class="share-modal"
@@ -426,7 +426,8 @@ function deriveQleverLink() {
       aria-modal="true"
       aria-labelledby={shareModalTitleId}
       aria-describedby={shareModalDescriptionId}
-      on:click|stopPropagation
+      on:pointerdown|stopPropagation
+      tabindex="-1"
     >
       <header class="share-modal__header">
         <h3 class="share-modal__title" id={shareModalTitleId}>
