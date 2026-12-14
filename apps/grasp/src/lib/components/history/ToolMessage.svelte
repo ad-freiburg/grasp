@@ -23,7 +23,7 @@
   export let message;
 
   // old outputs and shares have plain string results
-  const result =
+  $: result =
     typeof message?.result === 'string'
       ? { type: 'text', formatted: message.result }
       : message?.result ?? null;
@@ -77,43 +77,8 @@
     showExtraArgs = false;
   }
 
-  $: analyzeEntries = parseAnalyzeResults(toolName, message?.result);
-
-  let loadImagePayload = null;
-  let showLoadImageLinkFallback = false;
-  let activeLoadImageUrl = '';
-  $: loadImagePayload = parseLoadImageResult(toolName, message?.result);
-  $: {
-    const nextUrl = loadImagePayload?.url ?? '';
-    if (nextUrl !== activeLoadImageUrl) {
-      activeLoadImageUrl = nextUrl;
-      showLoadImageLinkFallback = false;
-    }
-  }
-
-  function parseLoadImageResult(name, value) {
-    if (name !== 'load' || typeof value !== 'string') return null;
-    const trimmed = value.trim();
-    if (!trimmed) return null;
-
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-      if (parsed.type !== 'image_url') return null;
-
-      const url = parsed?.image_url?.url;
-      if (typeof url !== 'string' || !url.trim()) return null;
-
-      return { url: url.trim() };
-    } catch {
-      return null;
-    }
-  }
-
-  function handleLoadImageError() {
-    showLoadImageLinkFallback = true;
-  }
-  $: loadImagePayload = parseLoadImageResult(toolName, message?.result);
+  $: analyzeEntries = parseAnalyzeResults(toolName, result?.formatted);
+  $: loadImagePayload = parseLoadImageResult(toolName, result?.formatted);
   $: {
     const nextUrl = loadImagePayload?.url ?? '';
     if (nextUrl !== activeLoadImageUrl) {
@@ -137,7 +102,7 @@
 
   function chipTitle(chip) {
     const item = chipItems.get(chip.key);
-    const title = `${chip.key}: ${chip.value}`;
+    const title = `${chip.key}: ${chip.fullValue}`;
     if (!item) return title;
     const status = STATUS[item.status]?.title ?? item.status;
     return `${title}\n${status}${item.shown_by ? `, click to see step ${item.shown_by.step}` : ''}`;
@@ -342,7 +307,7 @@
           </button>
         {/if}
       {:else}
-        {#each argChips as chip (chip.key)}
+        {#each argChips as chip (chip.id)}
           {@const item = chipItems.get(chip.key)}
           {@const chipClass = `arg-chip${item ? ` arg-chip--${item.status}` : ''}`}
           <!-- chips of items a call before showed jump to that call -->
@@ -357,10 +322,10 @@
               <span class="arg-chip__key">{chip.key}</span>
               <span
                 class="arg-chip__value"
-                class:arg-chip__value--truncated={chip.truncated}
-                data-full={chip.value}
+                class:arg-chip__value--truncated={chip.previewValue !== chip.fullValue}
+                data-full={chip.fullValue}
               >
-                {chip.value}
+                {chip.previewValue}
               </span>
             </button>
           {:else}
@@ -368,10 +333,10 @@
               <span class="arg-chip__key">{chip.key}</span>
               <span
                 class="arg-chip__value"
-                class:arg-chip__value--truncated={chip.truncated}
-                data-full={chip.value}
+                class:arg-chip__value--truncated={chip.previewValue !== chip.fullValue}
+                data-full={chip.fullValue}
               >
-                {chip.value}
+                {chip.previewValue}
               </span>
             </span>
           {/if}
@@ -392,7 +357,7 @@
         </button>
       {/if}
     </div>
-  {/if}
+  </svelte:fragment>
 
   {#if shouldCollapseArgs && showExtraArgs && hiddenArgChips.length > 0}
     <div class="arg-details" aria-label="Additional function arguments">
@@ -429,7 +394,7 @@
   {#if analyzeEntries.length > 0}
     {#each analyzeEntries as entry, index (`${entry.modelName}-${index}`)}
       {#if entry.kind === 'structured'}
-        <AnalyzeResultView payload={entry.payload} modelName={entry.modelName} raw={index === 0 ? message.result : ''} />
+        <AnalyzeResultView payload={entry.payload} modelName={entry.modelName} raw={index === 0 ? result.formatted : ''} />
       {:else}
         <section class="analyze-markdown">
           <header class="analyze-markdown__header">

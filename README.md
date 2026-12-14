@@ -339,11 +339,13 @@ Server-specific config options (see `ServerConfig` in the
 ```json
 {
   "task": "sparql-qa",
-  "input": "Where was Angela Merkel born?",
+  "input": {
+    "input": "Where was the person in this photo born?",
+    "image_input": ["data:image/jpeg;base64,..."],
+    "audio_input": ["data:audio/webm;base64,..."]
+  },
   "knowledge_graphs": ["wikidata"],
-  "past": null,
-  "image_input": ["data:image/jpeg;base64,..."],
-  "audio_input": ["data:audio/webm;base64,..."]
+  "past": null
 }
 ```
 
@@ -351,13 +353,13 @@ Server-specific config options (see `ServerConfig` in the
   `"sparql-to-question"`, `"wikidata-query-logs"`
 - `input`: the task input (string for most tasks; for `"cea"` a JSON object with
   `header` and `data`, for `"entity-linking"` a JSON object with `data` and the
-  optional fields shown above)
+  optional fields shown above). To attach media, wrap the task input in an object under `input.input` and put `image_input` and/or `audio_input` alongside it.
+  Each attachment field accepts a string or a list of strings: data URLs
+  (`data:image/...;base64,...` or `data:audio/...;base64,...`), HTTP(S) URLs,
+  or paths on the server. See [Multimodal inputs](#multimodal-inputs-images-and-audio).
 - `knowledge_graphs`: list of one or more KG names available on the server
-- `past` *(optional)*: conversation history for multi-turn interactions, with fields `messages` (list of previous messages) and `known` (set of known entity/property IRIs)
-- `image_input` / `audio_input` *(optional)*: lists of images and audio clips,
-  each a data URL (`data:image/...;base64,...` / `data:audio/...;base64,...`),
-  an HTTP(S) URL, or a local file path (see section
-  [Multimodal inputs](#multimodal-inputs-images-and-audio))
+- `past` *(optional)*: for multi-turn interactions, pass `messages` and
+  `provenance` from the previous response.
 
 **Response:** GRASP output as a JSON object
 
