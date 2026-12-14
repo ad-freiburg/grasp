@@ -175,3 +175,122 @@ def test_provenance_state():
         "shown": {"ex:item1": calls[0]["id"], "ex:item2": calls[1]["id"]},
         "used": {},
     }
+
+
+class RecordingModel(FakeModel):
+    def __init__(self, config, delay: float = 0.0):
+        super().__init__(config, delay)
+        self.seen_messages = []
+
+    def call(self, messages, fns, config=None) -> Response:
+        self.seen_messages.append(list(messages))
+        return super().call(messages, fns, config)
+
+
+def run_input(raw_input, **config_kwargs):
+    config = GraspConfig(max_steps=1, **config_kwargs)
+    task = DummyTask([], config)
+    model = RecordingModel(config)
+    original = core.get_task
+    core.get_task = lambda *args, **kwargs: task
+    try:
+        events = list(
+            generate("dummy", raw_input, config, [], custom_model=model, yield_output=True)
+        )
+    finally:
+        core.get_task = original
+    return model, events
+
+
+def test_generate_extracts_text_from_multimodal_payload():
+    _, events = run_input({"input": "go", "image_input": ["data:image/png;base64,AAAA"]})
+    assert events[0] == {"type": "input", "input": "go"}
+
+
+def test_generate_media_hint_without_direct_loading():
+    model, _ = run_input(
+        {
+            "input": "go",
+            "image_input": ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"],
+            "audio_input": ["data:audio/wav;base64,CC"],
+        }
+    )
+    user_message = model.seen_messages[0][1]
+    assert isinstance(user_message.content, str)
+    assert "USER_INPUT1 (modality='image')" in user_message.content
+    assert "USER_INPUT2 (modality='image')" in user_message.content
+    assert "USER_INPUT3 (modality='audio')" in user_message.content
+
+
+def test_generate_audio_only_media_hint():
+    model, _ = run_input({"input": "go", "audio_input": "data:audio/wav;base64,CC"})
+    user_message = model.seen_messages[0][1]
+    assert "USER_INPUT1 (modality='audio')" in user_message.content
+
+
+def test_generate_direct_image_loading_with_vision_model():
+    from grasp.configs import LLMConfig, Modality
+
+    model, _ = run_input(
+        {"input": "go", "image_input": ["data:image/png;base64,AAAA"]},
+        models=[
+            LLMConfig(
+                model="m",
+                modality=[Modality.GRASP, Modality.IMAGE],
+                description="vision",
+            )
+        ],
+        load_user_input=True,
+    )
+    user_message = model.seen_messages[0][1]
+    assert isinstance(user_message.content, list)
+    assert user_message.content[0] == {"type": "text", "text": "go"}
+    assert user_message.content[1] == {
+        "type": "image_url",
+        "image_url": {"url": "data:image/png;base64,AAAA"},
+    }
+
+
+def test_generate_direct_loading_requires_image_support():
+    from grasp.configs import LLMConfig, Modality
+
+    with pytest.raises(ValueError, match="does not support image inputs"):
+        run_input(
+            {"input": "go", "image_input": ["data:image/png;base64,AAAA"]},
+            models=[
+                LLMConfig(
+                    model="m",
+                    modality=[Modality.GRASP, Modality.TEXT],
+                    description="text only",
+                )
+            ],
+            load_user_input=True,
+        )
+
+
+def test_generate_media_payload_without_models():
+    from grasp.configs import LLMConfig, Modality
+
+    model, _ = run_input(
+        {"input": "go", "image_input": ["data:image/png;base64,AAAA"]},
+        models=[
+            LLMConfig(
+                model="m",
+                modality=[Modality.GRASP, Modality.TEXT],
+                description="text only",
+            )
+        ],
+    )
+    user_message = model.seen_messages[0][1]
+    assert isinstance(user_message.content, str)
+    assert "USER_INPUT1" in user_message.content
+
+
+def test_multimodal_rules_branches():
+    from grasp.tasks import multimodal_rules
+
+    multimodal = multimodal_rules(True)
+    plain = multimodal_rules(False)
+    assert any("directly accessible image input" in rule for rule in multimodal)
+    assert any("do not have direct access" in rule for rule in plain)
+    assert not any("directly accessible image input" in rule for rule in plain)

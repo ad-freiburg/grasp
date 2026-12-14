@@ -91,6 +91,7 @@ data/
     freebase/
     ...
 src/                              # Source code for GRASP
+src/grasp/multimodal/             # Image/audio input handling, analysis, and models
 Makefile                          # Makefile for building benchmarks
 ```
 
@@ -170,6 +171,13 @@ echo "Where was Angela Merkel born?" | grasp run configs/run.yaml
 # Input via CLI argument:
 grasp run configs/run.yaml --input "Where was Angela Merkel born?"
 
+# All tasks also accept multimodal inputs: images and audio can be attached
+# via --image-input/--audio-input, or via image_input/audio_input fields in
+# the (JSON) input.
+
+# Force user input directly into model context:
+grasp run configs/run.yaml --input "Where was this person born?" --image-input ./merkel.jpeg --load-user-input
+
 # You can run different tasks with GRASP (default is sparql-qa).
 # Depending on the task, the expected input format and output format
 # will differ. For general-qa, the input is also a natural language
@@ -214,6 +222,12 @@ grasp file configs/run.yaml \
   --input-file data/benchmark/wikidata/qald10/test.jsonl \
   --output-file data/benchmark/wikidata/qald10/outputs/test.jsonl \
   --progress
+
+# Retry failed outputs in an existing output file:
+grasp file configs/run.yaml \
+  --input-file data/benchmark/wikidata/qald10/test.jsonl \
+  --output-file data/benchmark/wikidata/qald10/outputs/test.jsonl \
+  --retry-failed
 
 # Show all available options:
 grasp file -h
@@ -325,7 +339,11 @@ Server-specific config options (see `ServerConfig` in the
 ```json
 {
   "task": "sparql-qa",
-  "input": "Where was Angela Merkel born?",
+  "input": {
+    "input": "Where was the person in this photo born?",
+    "image_input": ["data:image/jpeg;base64,..."],
+    "audio_input": ["data:audio/webm;base64,..."]
+  },
   "knowledge_graphs": ["wikidata"],
   "past": null
 }
@@ -335,9 +353,13 @@ Server-specific config options (see `ServerConfig` in the
   `"sparql-to-question"`, `"wikidata-query-logs"`
 - `input`: the task input (string for most tasks; for `"cea"` a JSON object with
   `header` and `data`, for `"entity-linking"` a JSON object with `data` and the
-  optional fields shown above)
+  optional fields shown above). To attach media, wrap the task input in an object under `input.input` and put `image_input` and/or `audio_input` alongside it.
+  Each attachment field accepts a string or a list of strings: data URLs
+  (`data:image/...;base64,...` or `data:audio/...;base64,...`), HTTP(S) URLs,
+  or paths on the server. See [Multimodal inputs](#multimodal-inputs-images-and-audio).
 - `knowledge_graphs`: list of one or more KG names available on the server
-- `past` *(optional)*: conversation history for multi-turn interactions, with fields `messages` (list of previous messages) and `known` (set of known entity/property IRIs)
+- `past` *(optional)*: for multi-turn interactions, pass `messages` and
+  `provenance` from the previous response.
 
 **Response:** GRASP output as a JSON object
 
@@ -352,7 +374,9 @@ docker build -t grasp .
 ```
 
 The image installs GRASP with the `evaluation` extra and the tested dependency
-versions from `constraints.txt`. The entrypoint for the Docker image is the
+versions from `constraints.txt`. It also includes `ffmpeg` and the build tools
+required for decoding audio inputs (see section
+[Multimodal inputs](#multimodal-inputs-images-and-audio)). The entrypoint for the Docker image is the
 `grasp` CLI. To run it with Docker, make sure that your `GRASP_INDEX_DIR` is
 mounted to `/opt/grasp` and your API keys (e.g. `OPENAI_API_KEY`) are set as
 env variables.
@@ -379,7 +403,7 @@ docker run --rm \
   -e HF_HOME=/hf \
   -v $HF_HOME:/hf \
   -v $PWD/my_config.yaml:/grasp/server.yaml \
-  grasp serve server.yaml
+  grasp serve configs/serve.yaml
 ```
 
 ### Configure GRASP
@@ -396,7 +420,9 @@ as specified in the config code.
 The configuration options and the use of env variable placeholders are
 mostly self-explanatory, so we refer you to the [example config files](configs)
 and the [config code](src/grasp/configs.py) for details. Some options that
-are less obvious are described below.
+are less obvious are described below. Multimodal options (modality-tagged
+models, audio captioning, image loading) are described in section
+[Multimodal inputs](#multimodal-inputs-images-and-audio) below.
 
 **Knowledge graphs and indices**
 
@@ -635,6 +661,13 @@ grasp index imdb entities --index-type <keyword|fuzzy|embedding>
 # "Search parameters" above).
 grasp index imdb properties --index-type embedding --min-score-percentile
 
+# With --emb-provider huggingface-audio --emb-modality audio, audio values
+# (base64 data URLs, file paths, or URLs) are embedded with CLAP instead of
+# the default text embeddings, so entities can be found by searching with an
+# audio query:
+grasp index imdb entities --index-type embedding \
+  --emb-provider huggingface-audio --emb-modality audio
+
 # For class shapes, a config file is required (see "Profile class shapes" below):
 grasp index imdb shapes configs/run.yaml
 
@@ -764,6 +797,94 @@ See our [info SPARQL query for Wikidata entities](queries/wikidata.entity.info.s
 Make sure to start a GRASP server first (see above).
 Then follow [these instructions](apps/grasp/README.md) to run the GRASP web app.
 
+The web app supports multimodal inputs: you can attach images, PDFs (select up
+to five pages, which are rendered as images) and audio files in the message box.
+If the model inspects an attachment with `analyze()`, the structured or free text result
+(entities, relations, visible text, or audio summary) is rendered visually in the chat.
+
+## Multimodal inputs (images and audio)
+
+GRASP
+
+GRASP supports visual questiona answering and audio attachments.
+You can attach an image, PDF snippet or an audio clip to your question and the agent can inspect the media with dedicated vision/audio models or load it into the conversation.
+
+Multimodal inputs can be provided as local file paths, HTTP(S) URLs, or base64 data URLs.
+
+### Running GRASP with images and audio
+
+```bash
+# Ask a question about an image:
+echo "Who painted this and when?" | grasp run configs/run.yaml \
+  --image-input mona_lisa.jpg
+
+# Multiple images and audio are also supported
+# (audio is analyzed by a configured audio model or the local audio captioner):
+grasp run configs/run.yaml \
+  --input "What do you see and what sounds are audible?" \
+  --image-input paris.jpg louvre.jpg \
+  --audio-input sound.wav
+
+# By default, the agent inspects attachments with its analyze() function
+# To attach the images directly to the user message instead add --load-user-input:
+grasp run configs/run.yaml --image-input mona_lisa.jpg --load-user-input
+
+# Inputs in JSONL files can contain 'image_input' or 'audio_input' fields,
+# which are picked up automatically:
+cat data/benchmark/wikidata/wikivqa/test.jsonl | grasp file configs/run.yaml
+
+# Show all available options:
+grasp run -h
+```
+
+### How it works
+
+- Attached media is referenced in the question as `USER_INPUT<i>`.
+  The GRASP Agent then inspects a reference with the `analyze()` function or
+  attaches it to the conversation using the `load()` function.
+- Image analysis is done by one or more configured **vision models**,
+  audio analysis by configured **audio models**.
+  If no audio model is configured, a small local Whisper-based audio captioning model is used fallback
+- Images are automatically downscaled with `max_image_dimension` in pixels
+  (default max 1024px) to reduce token use.
+
+### Configuring multimodal models
+
+Models are listed under `models` and tagged with the modalities they support
+`modality: [text, image, audio, grasp]`,the `grasp` modality defines the GRASP Agent model.
+The `description` helps the agent pick a model for `analyze()`.
+
+```yaml
+models:
+  - model: gpt-6.1-sol
+    model_provider: openai/responses
+    model_api_key: env(OPENAI_API_KEY)
+    modality: [text, image, grasp]
+    description: "Main model for reasoning, vision and research tasks"
+  - model: gpt-audio-1.5
+    model_provider: openai/completions
+    model_api_key: env(OPENAI_API_KEY)
+    modality: [text, audio]
+    description: "Audio model for audio analysis"
+
+# Local audio captioning fallback (used when no audio model is configured,
+# or set to null to disable). Weights are downloaded on first use.
+audio_caption:
+  model: MU-NLPC/whisper-tiny-audio-captioning
+  device: null           # auto-detect CUDA, otherwise CPU
+  max_new_tokens: 100
+  fallback_on_error: false
+
+# Further multimodal options:
+# - load_user_input: attach images directly to the user message
+#   (as with --load-user-input above)
+# - answer_in_free_text: let analyze() return Markdown text instead of
+#   structured JSON with the same prompt
+# - max_image_dimension: largest side of an image in pixels (default 1024)
+```
+
+Note that Anthropic models do not support audio inputs.
+
 ## Run GRISP baseline
 
 GRISP (Guided Recurrent IRI Selection over SPARQL Skeletons) is an alternative
@@ -804,6 +925,12 @@ Anthropic models (via the Messages API), and any OpenAI-compatible API endpoint
 Note that the `model_kwargs` in [configs/run.yaml](configs/run.yaml)
 (`reasoning`, `text`) are specific to the OpenAI Responses API. Replace them
 when using another provider, otherwise the API call fails.
+
+For multimodal inputs, models are listed under `models` and tagged with the
+modalities they support via `modality: [text, image, audio, grasp]`; see
+section [Multimodal inputs](#multimodal-inputs-images-and-audio). Any
+vision- or audio-capable model served through one of the APIs above works, but
+note that Anthropic models do not support audio inputs.
 
 For example, to serve an open model with vLLM (adapt the tensor parallel size to
 your GPU setup):

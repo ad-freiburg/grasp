@@ -98,3 +98,28 @@ When only few steps or little time remain, stop exploring and settle on your bes
 result so far. Once a limit is reached, you get one last step to finish."
         )
     return rules
+
+
+def multimodal_rules(isMultimodal: bool) -> list[str]:
+    rules = [
+        "You MUST NOT use multimodal tool calls when text or structured data is sufficient.",
+        "Reuse prior inspection or analysis results, do not analyze the same media twice.",
+        "You MUST use ALL user provided inputs before canceling the task.",
+        "When the Answer can not be provided by structured text data alone, try to use images or other data queried from the KG"
+    ]
+    if isMultimodal:
+        rules.append("The current conversation includes directly accessible image input.")
+        rules.append("When a current-message image is relevant, first inspect it yourself using your\
+   built-in visual understanding. Do not call any tool for this initial inspection.")
+        rules.append("Use load(...) only to retrieve media not directly accessible.")
+        rules.append("Use analyze(...) only audio inputs.")
+        rules.append("Never invent input IDs, file handles, URLs, vision models, or media references.")
+    else:
+        rules.append("You MUST assume that you do not have direct access to image or audio content.")
+        rules.append("If a visually observable attribute is requested and text or structured sources \
+do not answer it, you MUST use `analyze(...)` instead of refusing.")
+        rules.append("When a user provides an audio or image file and the task depends on visual \
+or auditory evidence, you MUST use `analyze(...)` to inspect it.")
+        rules.append("When structured Data does not suffice for your answer and a visual or accoustic analysis could help, \
+you can use analyze() to inspect referenced data from the Database like image-urls or links to media")
+    return rules

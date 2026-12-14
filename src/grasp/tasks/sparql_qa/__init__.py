@@ -196,6 +196,9 @@ def get_answer_or_cancel(
         if isinstance(message.content, str):
             # not assistant message
             continue
+        if isinstance(message.content, list):
+            # not assistant message
+            continue
 
         if isinstance(message.content.message, ResponseMessage):
             last_message = message.content.message.content

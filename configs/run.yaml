@@ -1,19 +1,38 @@
-model: env(MODEL:gpt-6.1-sol)
-model_provider: env(MODEL_PROVIDER:openai/responses)
-model_endpoint: env(MODEL_ENDPOINT:null)
-model_api_key: env(MODEL_API_KEY:null)
-model_kwargs:
-  # for OpenAI models
-  reasoning:
-    effort: env(REASONING_EFFORT:null)
-    summary: env(REASONING_SUMMARY:null)
-  text:
-    verbosity: env(VERBOSITY:low)
-  # for Anthropic models
-  # thinking:
-  #   type: adaptive
-  # output_config:
-  #   effort: env(THINKING_EFFORT:medium)
+models:
+  - model: env(MODEL:gpt-6.1-sol)
+    model_provider: env(MODEL_PROVIDER:openai/responses)
+    model_endpoint: env(MODEL_ENDPOINT:https://api.openai.com/v1)
+    model_api_key: env(OPENAI_API_KEY)
+    # model_kwargs:
+    # for OpenAI models
+    #  reasoning:
+    #    effort: env(REASONING_EFFORT:null)
+    #    summary: env(REASONING_SUMMARY:null)
+    # for Anthropic models
+    #  thinking:
+    #    type: adaptive
+    #  output_config:
+    #    effort: env(THINKING_EFFORT:medium)
+    modality: [text, image, grasp]
+    description: "Medium sized OpenAI model for fast coding, vision and research tasks"
+  - model: env(MODEL:gpt-audio-1.5)
+    model_provider: openai/completions
+    model_endpoint: env(MODEL_ENDPOINT:https://api.openai.com/v1)
+    model_api_key: env(OPENAI_API_KEY)
+    model_kwargs:
+      reasoning:
+        effort: env(REASONING_EFFORT:null)
+        summary: env(REASONING_SUMMARY:null)
+    modality: [text, audio]
+    description: "OpenAIs small audio model for Audio analysis"
+
+# Small local sound-caption fallback when no audio LLM is configured (CC BY-NC 4.0).
+# Set audio_caption: null to disable. Weights are downloaded on first use.
+audio_caption:
+  model: MU-NLPC/whisper-tiny-audio-captioning
+  device: null  # auto-detect CUDA, otherwise CPU
+  max_new_tokens: 100
+  fallback_on_error: false
 
 tool_choice: env(TOOL_CHOICE:auto)
 
@@ -27,15 +46,20 @@ sparql_connection_timeout: env(SPARQL_CONNECTION_TIMEOUT:6.0)
 sparql_query_timeout: env(SPARQL_QUERY_TIMEOUT:30.0)
 sparql_read_timeout: env(SPARQL_READ_TIMEOUT:10.0)
 
-fn_set: env(FN_SET:all)
+fn_set: env(FN_SET:search_extended)
 list_k: env(LIST_K:10)
 search_k: env(SEARCH_K:10)
 execute_max_rows: env(EXECUTE_MAX_ROWS:10)
 execute_max_columns: env(EXECUTE_MAX_COLUMNS:10)
 
+max_image_dimension: env(MAX_IMAGE_DIMENSION:1024)
+
 force_examples: env(FORCE_EXAMPLES:null)
 random_examples: env(RANDOM_EXAMPLES:false)
 num_examples: env(NUM_EXAMPLES:3)
+
+# answer_in_free_text: true
+load_user_input: true
 
 knowledge_graphs:
   - kg: env(KG:wikidata)

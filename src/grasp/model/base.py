@@ -3,7 +3,7 @@ import math
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeAlias
 
 from pydantic import (
     BaseModel,
@@ -83,6 +83,7 @@ class FunctionDefinition:
             "strict": True,
         }
 
+ContentPart: TypeAlias = dict[str, Any]
 
 class ToolCall(BaseModel):
     id: str
@@ -225,7 +226,7 @@ class Response(BaseModel):
 class Message(BaseModel):
     name: str | None = Field(default=None, exclude=True)
     role: str
-    content: str | Response
+    content: str | Response | list[ContentPart]  # multimodaler content mit text + image_url
     # messages behind a feedback message, never sent to the model
     trace: list["Message"] | None = None
 

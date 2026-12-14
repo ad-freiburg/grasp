@@ -63,7 +63,7 @@ def run(script, **config_kwargs):
     originals = core.get_task, core.kg_functions
     core.get_task = get_task
     # stands in for the knowledge graph functions
-    core.kg_functions = lambda *args: [fn("execute")]
+    core.kg_functions = lambda *args, **kwargs: [fn("execute")]
     try:
         events = list(
             generate("dummy", "go", config, [], custom_model=model, yield_output=True)

@@ -3,14 +3,18 @@ from types import SimpleNamespace
 import pytest
 
 from grasp.functions import (
+    _parse_query_type,
+    call_function,
     check_known,
     execute_sparql,
+    kg_functions,
     order_triples,
     query_iris,
     row_iris,
     update_known_from_index_iris,
     update_known_from_selections,
 )
+from grasp.configs import Modality
 from grasp.manager import KgManager
 from grasp.manager.normalizer import Normalizer
 from grasp.manager.utils import find_longest_prefix, get_common_sparql_prefixes
@@ -242,3 +246,115 @@ def test_execute_construct_result(monkeypatch):
     assert "Got more than 20 triples" in formatted
     assert "showing the first 10 below" in formatted
     assert "value9" in formatted and "value19" not in formatted
+
+
+def multimodal_manager():
+    return SimpleNamespace(
+        kg="example",
+        indices={},
+        shapes=None,
+        index_names=set(),
+    )
+
+
+def fn_names(fns):
+    return [fn.name for fn in fns]
+
+
+def test_kg_functions_load_and_analyze_gated_by_default():
+    fns = kg_functions([multimodal_manager()], "base", 5, 5, 3)
+    assert "load" not in fn_names(fns)
+    assert "analyze" not in fn_names(fns)
+
+
+def test_kg_functions_enable_load_and_analyze():
+    fns = kg_functions([multimodal_manager()], "base", 5, 5, 3, enable_load=True, enable_analyze=True)
+    assert "load" in fn_names(fns)
+    assert "analyze" in fn_names(fns)
+
+
+def test_multimodal_search_args_accept_audio_query_type():
+    from grasp.functions import MultimodalSearchConstraintsArgs, MultimodalSearchFilterArgs
+
+    filter_args = {"kg": "example", "index": "entities", "sparql": None, "query": "q"}
+    assert MultimodalSearchFilterArgs(**filter_args, query_type="audio").query_type == Modality.AUDIO
+    constraint_args = {
+        "kg": "example",
+        "index": "entities",
+        "position": "subject",
+        "query": "q",
+    }
+    assert MultimodalSearchConstraintsArgs(**constraint_args, query_type="image").query_type == Modality.IMAGE
+    with pytest.raises(ValueError):
+        MultimodalSearchFilterArgs(**filter_args, query_type="video")
+
+
+def test_parse_query_type_defaults_to_text():
+    assert _parse_query_type({}) == Modality.TEXT
+
+
+def test_parse_query_type_valid():
+    assert _parse_query_type({"query_type": "image"}) == Modality.IMAGE
+    assert _parse_query_type({"query_type": "audio"}) == Modality.AUDIO
+
+
+def test_parse_query_type_invalid():
+    with pytest.raises(FunctionCallException, match="Unknown query_type"):
+        _parse_query_type({"query_type": "video"})
+
+
+def test_analyze_resolves_user_input_and_selects_model(monkeypatch):
+    from grasp.configs import GraspConfig, LLMConfig
+    from grasp.multimodal.functions import analyze
+
+    monkeypatch.setattr(
+        "grasp.multimodal.functions.analyze_image",
+        lambda image_url, prompt, models, free_text_output: f"{image_url}|{models[0].model}",
+    )
+    config = GraspConfig(
+        models=[LLMConfig(model="m", modality=[Modality.IMAGE], description="vision")],
+    )
+    result = analyze(
+        input="USER_INPUT2",
+        modality=Modality.IMAGE,
+        models=["m"],
+        config=config,
+        prompt="describe",
+        user_input=["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"],
+    )
+    assert result == "data:image/png;base64,BBBB|m"
+
+
+def test_analyze_user_input_out_of_range():
+    from grasp.configs import GraspConfig
+    from grasp.multimodal.functions import analyze
+
+    config = GraspConfig()
+    with pytest.raises(FunctionCallException, match="out of range"):
+        analyze(
+            input="USER_INPUT5",
+            modality=Modality.IMAGE,
+            models=["m"],
+            config=config,
+            prompt="describe",
+            user_input=["data:image/png;base64,AAAA"],
+        )
+
+
+def test_call_function_load_resolves_user_input():
+    from grasp.configs import GraspConfig
+    import json as json_module
+
+    config = GraspConfig()
+    media = "data:image/png;base64,AAAA"
+    result = json_module.loads(
+        call_function(
+            config,
+            [],
+            "load",
+            {"input": "USER_INPUT1", "modality": "image"},
+            set(),
+            user_input=[media],
+        )
+    )
+    assert result == {"type": "image_url", "image_url": {"url": media}}

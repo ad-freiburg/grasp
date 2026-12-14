@@ -1,3 +1,4 @@
+import json
 import math
 import time
 from dataclasses import dataclass
@@ -42,7 +43,18 @@ from grasp.sparql.utils import (
     parse_string,
     wrap_iri,
 )
-from grasp.utils import FunctionCallException, format_enumerate, format_list
+from grasp.utils import (
+    FunctionCallException,
+    format_enumerate, format_list,
+)
+from grasp.multimodal.functions import (
+    analyze,
+    load,
+)
+from grasp.multimodal.utils import (
+    Modality,
+    extract_user_input,
+)
 
 if TYPE_CHECKING:
     from grasp.tasks.base import GraspTask
@@ -51,9 +63,10 @@ if TYPE_CHECKING:
 # to unconstrained ones above it, results shown to the model are cut off at it
 MAX_RESULT_ROWS = 131072
 
-MODALITY_QUERY_TYPES = {
-    "text": [("text", "textual search query")],
-    "image": [("image", "URL pointing to an image")],
+MODALITY_QUERY_TYPES: dict[Modality, list[tuple[str, str]]] = {
+    Modality.TEXT: [(Modality.TEXT.value, "textual search query")],
+    Modality.IMAGE: [(Modality.IMAGE.value, "URL pointing to an image")],
+    Modality.AUDIO: [(Modality.AUDIO.value, "URL or path pointing to an audio file")],
 }
 
 
@@ -95,6 +108,66 @@ class ListArgs(BaseModel):
         default=False,
         description="Whether to show full unclipped literal values "
         "(default should be false, typically only needed to inspect very long string literals)",
+    )
+
+
+class LoadArgs(BaseModel):
+    input: str = Field(
+        description=(
+            "The raw media input. "
+            "For datatype 'url', provide a public HTTP(S) URL. "
+            "For datatype 'base64', provide a base64 string or data URL. "
+            "For datatype 'file', provide a local file path. "
+            "load() can NOT be used on USER_INPUT"
+        ),
+    )
+    modality: Modality = Field(
+        description=(
+            "The modality of the input. "
+            "Use 'image' for visual media and 'audio' for acoustic media."
+        ),
+    )
+
+
+class AnalyzeArgs(BaseModel):
+    input: str = Field(
+        description=(
+            "The media input to analyze. "
+            "This can be a normalized data URL from load(), a public URL, "
+            "a raw base64 string, or a local file path depending on input_type. "
+            "If a user given input shall be analyzed, use USER_INPUT as input"
+        ),
+    )
+    modality: Modality = Field(
+        description=(
+            "The modality to analyze. "
+            "Use 'image' for visual analysis and 'audio' for acoustic analysis."
+        ),
+    )
+    kg: str | None = Field(
+        default=None,
+        description=(
+            "Optional knowledge graph identifier. "
+            "Required for audio analysis if a manager must be resolved via KG. "
+            "Use null when no KG lookup is needed."
+        ),
+    )
+    prompt: str | None = Field(
+        default=None,
+        description=(
+            "Task instruction for the analysis. "
+            "For images, this should usually be a concrete visual question. "
+            "For audio, this may be a question or null if a generic caption/description is enough."
+        ),
+    )
+    models: list[str] = Field(
+        description=(
+            "Choice of Models used for analysis ."
+            "Available Models are given in the System Prompt. "
+            "You can choose one or more models for an analysis. "
+            "To safe resources you should utilise as few models here as possible "
+            "and rather use them one after another if necessary."
+        )
     )
 
 
@@ -163,8 +236,8 @@ QUERY_TYPE_DESCRIPTION = "How to interpret the query string: " + ", ".join(
 
 # offered when more than one modality is known, otherwise the query is text
 class MultimodalSearchFilterArgs(SearchFilterArgs):
-    query_type: Literal["image", "text"] = Field(
-        default="text",
+    query_type: Modality = Field(
+        default=Modality.TEXT,
         description=QUERY_TYPE_DESCRIPTION,
     )
 
@@ -198,10 +271,21 @@ class SearchConstraintsArgs(BaseModel):
 
 # offered when more than one modality is known, otherwise the query is text
 class MultimodalSearchConstraintsArgs(SearchConstraintsArgs):
-    query_type: Literal["image", "text"] = Field(
-        default="text",
+    query_type: Modality = Field(
+        default=Modality.TEXT,
         description=QUERY_TYPE_DESCRIPTION,
     )
+
+
+def _parse_query_type(fn_args: dict) -> Modality:
+    raw = fn_args.get("query_type", Modality.TEXT.value)
+    try:
+        return Modality(raw)
+    except ValueError:
+        raise FunctionCallException(
+            f"Unknown query_type '{raw}', expected one of: "
+            + ", ".join(m.value for m in Modality)
+        )
 
 
 def kg_functions(
@@ -210,6 +294,8 @@ def kg_functions(
     list_k: int,
     search_k: int,
     search_max_pages: int,
+    enable_load: bool = False,
+    enable_analyze: bool = False,
 ) -> list[FunctionDefinition]:
     assert fn_set in [
         "base",
@@ -231,7 +317,7 @@ def kg_functions(
                 continue
             known_modalities.update(idx.index.modality)
 
-    assert all(mod in MODALITY_QUERY_TYPES for mod in known_modalities), (
+    assert all(Modality(mod) in MODALITY_QUERY_TYPES for mod in known_modalities), (
         f"Unknown modality in {known_modalities}"
     )
     index_names = sorted(known_indices)
@@ -267,6 +353,35 @@ list(kg="wikidata", property="wdt:P19")""",
             {"kg": kgs},
         ),
     ]
+
+    if enable_load:
+        fns.append(
+            FunctionDefinition(
+                "load",
+                (
+                    "Load and normalize multimodal input for downstream analysis. "
+                    "Supported modalities are image and audio. "
+                    "Use this tool when visual or acoustic inspection of the original media "
+                    "is required. The function returns a normalized payload suitable for analyze()."
+                ),
+                LoadArgs,
+            )
+        )
+
+    if enable_analyze:
+        fns.append(
+            FunctionDefinition(
+                "analyze",
+                (
+                    "Analyze multimodal input. Supported modalities are image and audio. "
+                    "For images, provide a prompt describing what visual information should be extracted. "
+                    "For audio, the function can generate an acoustic description or answer an audio-related prompt. "
+                    "For audio, the local fallback only generates sound captions. "
+                    "This function routes internally to the correct helper function depending on modality."
+                ),
+                AnalyzeArgs,
+            )
+        )
 
     if fn_set == "base":
         return fns
@@ -462,6 +577,7 @@ def call_function(
     known: set[str],
     task: "GraspTask | None" = None,
     example_indices: dict | None = None,
+    user_input: list[str] | None = None,
 ) -> str | ToolCallResult:
     if fn_name == "execute":
         execute_args = ExecuteArgs.model_validate(fn_args)
@@ -503,6 +619,7 @@ def call_function(
             search_args.query,
             config.search_k,
             known,
+            _parse_query_type(fn_args),
             page=search_args.page,
             max_pages=config.search_max_pages,
         )
@@ -515,6 +632,7 @@ def call_function(
             search_args.query,
             config.search_k,
             known,
+            _parse_query_type(fn_args),
             page=search_args.page,
             max_pages=config.search_max_pages,
         )
@@ -539,6 +657,7 @@ def call_function(
             search_args.query,
             config.search_k,
             known,
+            _parse_query_type(fn_args),
             page=search_args.page,
             max_pages=config.search_max_pages,
         )
@@ -554,6 +673,7 @@ def call_function(
             {"subject": entity_args.entity},
             config.search_k,
             known,
+            _parse_query_type(fn_args),
             request_timeout=config.sparql_request_timeout,
             read_timeout=config.sparql_read_timeout,
             page=entity_args.page,
@@ -576,6 +696,7 @@ def call_function(
             {"property": object_args.property},
             config.search_k,
             known,
+            _parse_query_type(fn_args),
             request_timeout=config.sparql_request_timeout,
             read_timeout=config.sparql_read_timeout,
             page=object_args.page,
@@ -596,6 +717,7 @@ def call_function(
             constraints.model_dump() if constraints is not None else None,
             config.search_k,
             known,
+            _parse_query_type(fn_args),
             constraints_args.query_type,
             config.sparql_request_timeout,
             config.sparql_read_timeout,
@@ -615,12 +737,30 @@ def call_function(
             filter_args.query,
             config.search_k,
             known,
+            _parse_query_type(fn_args),
             filter_args.query_type,
             config.know_before_use,
             config.sparql_request_timeout,
             config.sparql_read_timeout,
             page=filter_args.page,
             max_pages=config.search_max_pages,
+        )
+
+    elif fn_name == "load":
+        return json.dumps(load(
+            extract_user_input(fn_args["input"], user_input),
+            fn_args["modality"],
+            config.max_image_dimension,
+        ))
+
+    elif fn_name == "analyze":
+        return analyze(
+            input=fn_args["input"],
+            modality=fn_args["modality"],
+            models=fn_args["models"],
+            config=config,
+            prompt=fn_args["prompt"],
+            user_input=user_input,
         )
 
     elif fn_name == "get_class_shape":
@@ -850,7 +990,7 @@ def search_entity(
     query: str,
     k: int,
     known: set[str],
-    query_type: str = "text",
+    query_type: Modality = Modality.TEXT,
     page: int = 1,
     max_pages: int = 10,
 ) -> SearchResult:
@@ -873,7 +1013,7 @@ def search_property(
     query: str,
     k: int,
     known: set[str],
-    query_type: str = "text",
+    query_type: Modality = Modality.TEXT,
     page: int = 1,
     max_pages: int = 10,
 ) -> SearchResult:
@@ -896,7 +1036,7 @@ def search_literal(
     query: str,
     k: int,
     known: set[str],
-    query_type: str = "text",
+    query_type: Modality = Modality.TEXT,
     page: int = 1,
     max_pages: int = 10,
 ) -> SearchResult:
@@ -1431,7 +1571,7 @@ def search_with_constraints(
     constraints: dict[str, str | None] | None,
     k: int,
     known: set[str],
-    query_type: str = "text",
+    query_type: Modality = Modality.TEXT,
     request_timeout: float | tuple[float, float] | None = None,
     read_timeout: float | None = None,
     page: int = 1,
@@ -1539,7 +1679,7 @@ def paginate_results(
     if more:
         items = items[: k * max_pages]
     total_pages = max(1, math.ceil(len(items) / k))
-    page_items = items[(page - 1) * k : page * k]
+    page_items = items[(page - 1) * k: page * k]
     return page_items, total_pages, more
 
 
@@ -1700,7 +1840,7 @@ def search_with_filter(
     query: str,
     k: int,
     known: set[str],
-    query_type: str = "text",
+    query_type: Modality = Modality.TEXT,
     know_before_use: bool = False,
     request_timeout: float | tuple[float, float] | None = None,
     read_timeout: float | None = None,
