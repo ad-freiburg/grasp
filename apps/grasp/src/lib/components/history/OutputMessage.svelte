@@ -714,13 +714,6 @@ function deriveQleverLink() {
     text-decoration: underline;
   }
 
-  .cea-annotations code {
-    font-size: 0.82rem;
-    padding: 0.1rem 0.25rem;
-    background: rgba(52, 74, 154, 0.08);
-    border-radius: var(--radius-xs);
-  }
-
   @media (max-width: 640px) {
     .cea-annotations table {
       font-size: 0.82rem;

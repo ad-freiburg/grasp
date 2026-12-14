@@ -33,9 +33,4 @@
     border-top: 1px solid rgba(0, 0, 0, 0.08);
     margin: var(--spacing-xs) 0;
   }
-
-  .markdown.reasoning-block,
-  .markdown.content-block {
-    gap: var(--spacing-xs);
-  }
 </style>

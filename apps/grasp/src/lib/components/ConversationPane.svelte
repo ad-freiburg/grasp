@@ -1,7 +1,7 @@
 <script>
   import { onMount, onDestroy, afterUpdate, tick, setContext } from 'svelte';
   import { writable } from 'svelte/store';
-  import { fade, scale } from 'svelte/transition';
+  import { fade } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import InputMessage from './history/InputMessage.svelte';
   import SystemMessage from './history/SystemMessage.svelte';
