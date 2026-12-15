@@ -554,10 +554,13 @@ def generate(
 
         # provide feedback
         try:
+            # user inputs without earlier feedback
             inputs = [
                 message.content
                 for message in messages
-                if isinstance(message.content, str) and message.role == "user"
+                if isinstance(message.content, str)
+                and message.role == "user"
+                and message.name != "feedback"
             ]
             feedback = generate_feedback(
                 task.feedback_task,

@@ -178,6 +178,10 @@ def test_multi_step_feedback():
     assert task_messages[-1].content == first["content"]
     assert not is_feedback(task_messages)
 
+    # the second feedback run gets the input without the first feedback
+    feedback_input = model.calls[4][0][1].content
+    assert isinstance(feedback_input, str) and feedback_input.endswith("for ['go'].")
+
 
 def test_feedback_at_limit():
     def script(messages, names):
