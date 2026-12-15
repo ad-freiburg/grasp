@@ -11,7 +11,7 @@ def test_format_output():
         Message(role="assistant", content=Response(id="1", message="answer")),
         Message.user(feedback, name="feedback"),
     ]
-    # traces are formatted after dumping and loading, which drops the names
+    # traces are formatted after dumping and loading
     loaded = [Message(**message.model_dump()) for message in messages]
     formatted = format_output({"formatted": "output"}, loaded, level=2)
     assert formatted == "\n\n".join(

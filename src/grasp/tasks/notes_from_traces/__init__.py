@@ -70,8 +70,7 @@ def format_output(
     fmt = []
     step = 1
     for message in messages[2:]:
-        # loaded traces have no message names, only the feedback format
-        if message.role == "user" and str(message.content).startswith("Feedback ("):
+        if message.name == "feedback":
             fmt.append(format_section("Feedback", message.content, level))  # type: ignore
             continue
 
