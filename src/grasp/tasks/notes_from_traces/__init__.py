@@ -70,7 +70,7 @@ def format_output(
     fmt = []
     step = 1
     for message in messages[2:]:
-        if message.role == "feedback":
+        if message.name == "feedback":
             fmt.append(format_section("Feedback", message.content, level))  # type: ignore
             continue
 
@@ -99,7 +99,7 @@ def format_output(
 
     if output is not None and "formatted" in output:
         fmt.append(
-            format_section(f"Output after {step} steps", output["formatted"], level)
+            format_section(f"Output after {step - 1} steps", output["formatted"], level)
         )
 
     return "\n\n".join(fmt)

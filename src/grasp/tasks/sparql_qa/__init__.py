@@ -183,12 +183,10 @@ def get_answer_or_cancel(
     assert messages[0].role == "system", "First message should be system"
     assert messages[1].role == "user", "Second message should be user"
     for message in messages[2:]:
-        is_intermediate_feedback = (
-            message.role == "feedback" and message != messages[-1]
-        )
-        is_user_message = message.role == "user"
-        if is_intermediate_feedback or is_user_message:
-            # reset stuff after intermediate feedback or user message
+        is_feedback = message.role == "user" and message.name == "feedback"
+        is_last = message is messages[-1]
+        if message.role == "user" and not (is_feedback and is_last):
+            # reset stuff after a user message or intermediate feedback
             last = None
             last_message = None
             last_execute = None

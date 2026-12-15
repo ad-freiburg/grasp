@@ -7,6 +7,7 @@ import grasp.core as core
 from grasp.configs import GraspConfig
 from grasp.core import generate, system_instructions
 from grasp.model import Message, Model, Response, ToolCall
+from grasp.model.openai import OpenAICompletionsModel, OpenAIResponsesModel
 from grasp.tasks import get_task
 from grasp.tasks.feedback import FeedbackTask
 from grasp.test_core import DummyTask, fn
@@ -84,15 +85,23 @@ def feedback_messages(output: dict) -> list[dict]:
 
 def test_message_dump():
     assert Message.user("hi").model_dump() == {"role": "user", "content": "hi"}
-    message = Message(role="user", content="hi", trace=[Message.system("sys")])
+    message = Message(
+        name="feedback",
+        role="user",
+        content="hi",
+        trace=[Message.system("sys")],
+    )
     assert message.model_dump() == {
+        "name": "feedback",
         "role": "user",
         "content": "hi",
         "trace": [{"role": "system", "content": "sys"}],
     }
     assert Message.model_validate(message.model_dump()) == message
     # as sent to the model
-    assert message.model_dump(exclude={"trace"}) == {"role": "user", "content": "hi"}
+    sent = [{"role": "user", "content": "hi"}]
+    assert OpenAICompletionsModel.prepare_messages([message]) == sent
+    assert OpenAIResponsesModel.prepare_input([message]) == sent
 
 
 def test_single_step_feedback():
@@ -177,6 +186,10 @@ def test_multi_step_feedback():
     task_messages = model.calls[3][0]
     assert task_messages[-1].content == first["content"]
     assert not is_feedback(task_messages)
+
+    # the second feedback run gets the input without the first feedback
+    feedback_input = model.calls[4][0][1].content
+    assert isinstance(feedback_input, str) and feedback_input.endswith("for ['go'].")
 
 
 def test_feedback_at_limit():

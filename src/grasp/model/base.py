@@ -223,7 +223,8 @@ class Response(BaseModel):
 
 
 class Message(BaseModel):
-    name: str | None = Field(default=None, exclude=True)
+    # marks messages added by grasp itself, e.g. feedback, never sent to the model
+    name: str | None = None
     role: str
     content: str | Response
     # messages behind a feedback message, never sent to the model
@@ -232,6 +233,8 @@ class Message(BaseModel):
     @model_serializer(mode="wrap")
     def serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data = handler(self)
+        if self.name is None:
+            data.pop("name", None)
         if self.trace is None:
             data.pop("trace", None)
         return data
