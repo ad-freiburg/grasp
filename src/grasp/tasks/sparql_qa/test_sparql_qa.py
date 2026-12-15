@@ -1,4 +1,7 @@
+from typing import Literal
+
 from grasp.model import Message, Response, ToolCall
+from grasp.tasks.feedback import Feedback, format_feedback
 from grasp.tasks.sparql_qa import AnswerArgs, CancelArgs, get_answer_or_cancel
 
 
@@ -60,3 +63,26 @@ def test_answer_from_execute():
         answer="done",
     )
     assert get_answer_or_cancel(run(Response(id="1", message="hi")), "fb") is None
+
+
+def feedback(status: Literal["done", "refine"]) -> Message:
+    # as added by core
+    content = format_feedback(Feedback(status=status, feedback="ok"))
+    return Message.user(content, name="feedback")
+
+
+def test_answer_after_feedback():
+    answer = call("answer", kg="wd", sparql="ASK {}", answer="yes")
+    messages = run(Response(id="1", tool_calls=[answer]))
+
+    # final feedback keeps the answer
+    expected = AnswerArgs(kg="wd", sparql="ASK {}", answer="yes")
+    assert get_answer_or_cancel([*messages, feedback("done")], "fb") == expected
+
+    # intermediate feedback discards it
+    messages = [
+        *messages,
+        feedback("refine"),
+        Message(role="assistant", content=Response(id="2")),
+    ]
+    assert get_answer_or_cancel(messages, "fb") is None
