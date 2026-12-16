@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 from logging import INFO, FileHandler, Formatter, Logger
 from math import ceil
-from typing import Any
+from typing import Any, Generator
 
 import uvicorn
 from fastapi import (
@@ -442,23 +442,28 @@ def serve(config: ServerConfig, log_level: int | str | None = None) -> None:
                 loop = asyncio.get_running_loop()
                 queue = asyncio.Queue()
                 stop_event = threading.Event()
+                generator = generate(
+                    request.task,
+                    request.input,
+                    config,
+                    sel_managers,
+                    kg_notes[request.task],
+                    notes[request.task],
+                    example_indices[request.task],
+                    past_messages,
+                    past_provenance,
+                    logger,
+                    yield_output=True,
+                )
 
-                def run_generate() -> None:
+                # gets its state as arguments, an aborted worker can still be
+                # running when the next request of this connection starts
+                def run_generate(
+                    generator: Generator[dict, None, dict],
+                    queue: asyncio.Queue,
+                    stop_event: threading.Event,
+                ) -> None:
                     try:
-                        generator = generate(
-                            request.task,
-                            request.input,
-                            config,
-                            sel_managers,
-                            kg_notes[request.task],
-                            notes[request.task],
-                            example_indices[request.task],
-                            past_messages,
-                            past_provenance,
-                            logger,
-                            yield_output=True,
-                        )
-
                         for output in generator:
                             if stop_event.is_set():
                                 break
@@ -478,7 +483,14 @@ def serve(config: ServerConfig, log_level: int | str | None = None) -> None:
                             loop,
                         ).result()
 
-                producer = asyncio.create_task(asyncio.to_thread(run_generate))
+                producer = asyncio.create_task(
+                    asyncio.to_thread(
+                        run_generate,
+                        generator,
+                        queue,
+                        stop_event,
+                    )
+                )
                 #
                 # Track start time for timeout
                 start_time = time.monotonic()
