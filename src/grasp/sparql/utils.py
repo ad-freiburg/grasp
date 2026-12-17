@@ -142,17 +142,17 @@ def parse_into_binding(
             return Binding(
                 typ="bnode",
                 # strip leading "_:" from blank node label
-                value=input[2:],
+                value=parse["value"][2:],
             )
 
         case "IRIREF":
             return Binding(
                 typ="uri",
-                value=input[1:-1],
+                value=parse["value"][1:-1],
             )
 
         case "PNAME_LN" | "PNAME_NS":
-            pfx, name = input.split(":", 1)
+            pfx, name = parse["value"].split(":", 1)
             if prefixes is None or pfx not in prefixes:
                 return None
 
@@ -176,7 +176,7 @@ def parse_into_binding(
             return Binding(
                 typ="literal",
                 value=parse["value"],
-                datatype="http://www.w3.org/2001/XMLSchema#int",
+                datatype="http://www.w3.org/2001/XMLSchema#integer",
             )
 
         case lit if lit.startswith("DECIMAL"):
