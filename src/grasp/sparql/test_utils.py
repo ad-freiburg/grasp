@@ -10,6 +10,7 @@ from grasp.sparql.utils import (
     fix_prefixes,
     load_iri_and_literal_parser,
     load_sparql_parser,
+    parse_into_binding,
     parse_string,
     parse_to_string_with_whitespace,
     prepare_identifier_for_sparql,
@@ -621,3 +622,17 @@ def test_prepare_identifier_for_sparql():
     assert prepare('"""* R&B\n* "pop" """@en') == '"* R&B\\n* \\"pop\\" "@en'
     assert prepare("'''it's'''") == '"it\'s"'
     assert prepare("'say \"hi\"'") == '"say \\"hi\\""'
+
+
+def test_parse_into_binding_whitespace():
+    prefixes = {"wd": "http://www.wikidata.org/entity/"}
+
+    def parse(input: str) -> str | None:
+        binding = parse_into_binding(input, IRI_PARSER, prefixes)
+        return None if binding is None else binding.value
+
+    for input in ["wd:Q42", " wd:Q42", "wd:Q42 ", "\twd:Q42\n"]:
+        assert parse(input) == "http://www.wikidata.org/entity/Q42"
+    for input in ["<http://example.org/a>", " <http://example.org/a> "]:
+        assert parse(input) == "http://example.org/a"
+    assert parse(" _:b1 ") == "b1"
