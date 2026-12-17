@@ -636,3 +636,9 @@ def test_parse_into_binding_whitespace():
     for input in ["<http://example.org/a>", " <http://example.org/a> "]:
         assert parse(input) == "http://example.org/a"
     assert parse(" _:b1 ") == "b1"
+
+
+def test_parse_into_binding_integer():
+    binding = parse_into_binding("42", IRI_PARSER)
+    assert binding is not None
+    assert binding.datatype == "http://www.w3.org/2001/XMLSchema#integer"

@@ -176,7 +176,7 @@ def parse_into_binding(
             return Binding(
                 typ="literal",
                 value=parse["value"],
-                datatype="http://www.w3.org/2001/XMLSchema#int",
+                datatype="http://www.w3.org/2001/XMLSchema#integer",
             )
 
         case lit if lit.startswith("DECIMAL"):
