@@ -8,8 +8,7 @@ runs. The configs are kept as run: they use `result_max_rows` and
 `result_max_columns`, which `main` renamed to `execute_max_rows` and
 `execute_max_columns` in #39.
 
-Tags: `wdql-start` (first run) and `wdql-end` (last run, added once
-generation is finished).
+Tags: `wdql-start` (first run) and `wdql-end` (last run).
 
 | Run | Output period | GRASP commit at start | GRASP commits at likely restarts |
 |---|---|---|---|
@@ -21,7 +20,7 @@ generation is finished).
 | deepseek-v41-flash | 2026-10-06 – 2026-11-02 | `a03b0ba` | `f28403b` (10-21) |
 | qwen38-flash-next | 2026-11-03 – 2026-11-06 | `f28403b` | – |
 | qwen38-flash-next-classes | 2026-11-07 – 2026-11-09 | `c83edb9` (`classes-limits`) | – |
-| deepseek-v41-flash-classes | 2026-11-10 – | `c83edb9` (`classes-limits`) | `34b6e1d` (11-22) |
+| deepseek-v41-flash-classes | 2026-11-10 – 2026-12-17 | `c83edb9` (`classes-limits`) | `34b6e1d` (11-22) |
 
 The qwen35-397b restart on 2026-09-17 picked up `477e1b0`, which changed the
 generation prompt to avoid IRIs in questions. Outputs of that run before and
@@ -48,7 +47,8 @@ question that has no answer in any output directory, i.e. also the failed
 questions of all previous runs (no output, cancel, loop, API or timeout
 errors; 138,453 questions; `scripts/retry_noanswer.py`). The new outputs go
 to the deepseek-v41-flash-classes output directory; the outputs of the
-previous runs stay as they are.
+previous runs stay as they are. A final pass on 2026-12-16 and 2026-12-17
+reran the remaining failures (`scripts/retry_final.py`).
 
 Everything from the deepseek-v41-flash restart on is taken from run logs and
 image build dates. The rest of the table was reconstructed after

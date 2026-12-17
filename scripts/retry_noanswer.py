@@ -2,15 +2,13 @@ import json
 import os
 import random
 import shutil
-import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from run_wikidata_query_logs import send_post
 from tqdm import tqdm
 
-sys.path.insert(0, "/home/swalter/phd/grasp-dev-wdql/scripts")
-from run_wikidata_query_logs import send_post  # noqa: E402
-
-base = "/home/swalter/phd/grasp-dev-wdql/data/wikidata-query-logs"
+repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+base = os.path.join(repo, "data", "wikidata-query-logs")
 out = "organic-deepseek-v41-flash-classes"
 dirs = [
     out,
