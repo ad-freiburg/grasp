@@ -1,6 +1,15 @@
+from types import SimpleNamespace
+
+import pytest
+
+from grasp.functions import FunctionCallException
 from grasp.manager import KgManager
 from grasp.manager.normalizer import Normalizer
-from grasp.tasks.exploration.structural.functions import seed_index_name
+from grasp.sparql.utils import load_iri_and_literal_parser
+from grasp.tasks.exploration.structural.functions import (
+    mark_explored,
+    seed_index_name,
+)
 
 
 class Manager:
@@ -34,3 +43,24 @@ def test_iri_label_prefers_classes():
     assert KgManager.get_iri_label(manager, "ex:c") == "class"  # type: ignore
     assert KgManager.get_iri_label(manager, "ex:p") == "property"  # type: ignore
     assert KgManager.get_iri_label(manager, "ex:x") is None  # type: ignore
+
+
+def test_mark_explored_twice():
+    manager = SimpleNamespace(
+        kg="ex",
+        iri_literal_parser=load_iri_and_literal_parser(),
+        prefixes={"ex": "http://example.org/"},
+    )
+    explored = {}
+    mark_explored([manager], "ex", explored, "ex:a", False)  # type: ignore
+    assert explored == {"ex": ["http://example.org/a"]}
+
+    # also when written differently
+    with pytest.raises(FunctionCallException, match="already explored"):
+        mark_explored(
+            [manager],  # type: ignore
+            "ex",
+            explored,
+            "<http://example.org/a>",
+            False,
+        )
