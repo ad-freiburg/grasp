@@ -74,7 +74,7 @@ def mark_explored(
         raise FunctionCallException(format_iri_or_literal_error(iri))
 
     kg_explored = explored.setdefault(kg, [])
-    if ver_iri in kg_explored:
+    if ver_iri.identifier() in kg_explored:
         raise FunctionCallException(
             "This seed was already explored in a previous round"
         )
