@@ -45,7 +45,7 @@ def find_frequent_function_definition(kgs: list[str], k: int) -> FunctionDefinit
         f"""\
 List common IRIs or literals at a given position (subject, property, \
 or object) in the knowledge graph for the given constraints. \
-Results are ordered by descending by frequency, and at most {k} \
+Results are ordered by descending frequency, and at most {k} \
 results are returned per page (use pagination to see more results).
 
 For example, to find the most common types used in Wikidata:

@@ -124,7 +124,7 @@ class ModelConfig(BaseModel):
 
 class JudgeConfig(ModelConfig):
     # optional knowledge graph; required when judge evaluation is run with
-    # --fix-formatted so that SPARQL queries can be executed and selections
+    # --reformat-sparql so that SPARQL queries can be executed and selections
     # recomputed during reformatting
     knowledge_graph: KgConfig | None = None
 

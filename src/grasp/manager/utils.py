@@ -409,7 +409,7 @@ as prefixes. No special query operators like AND/OR are supported."
 
     elif index_type == "fuzzy":
         return "Retrieves items by overlap between their label words and \
-the query keywords. The query keywords must not match label words exactly, but \
+the query keywords. The query keywords do not have to match label words exactly, but \
 some fuzziness is allowed. The longer a query keyword is, the more it can deviate \
 from a label word and still be considered a match, though it will also contribute \
 less to the overall score. No special query operators like AND/OR are supported."
