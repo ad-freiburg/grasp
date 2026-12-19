@@ -252,8 +252,7 @@ def evaluate_f1(
 
 class JudgeArgs(BaseModel):
     explanation: str = Field(
-        description="An short explanation summarizing the reasoning behind the "
-        "verdict.",
+        description="A short explanation summarizing the reasoning behind the verdict.",
     )
     verdict: str | None = Field(
         description="The verdict of the judgement. One of the candidate letters, "
@@ -594,7 +593,7 @@ def evaluate_with_expert(
     if streamlit is None:
         logger.error(
             "The 'streamlit' executable was not found. Install it with "
-            "`pip install grasp-rdf[expert]` (or `pip install streamlit`) "
+            "`pip install grasp-rdf[evaluation]` (or `pip install streamlit`) "
             "to use the expert evaluation app."
         )
         return 1

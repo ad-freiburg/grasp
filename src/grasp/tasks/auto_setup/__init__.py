@@ -307,7 +307,7 @@ and repeat, otherwise stop."""
         if name in IRI_INDEX_NAMES:
             rules.append(
                 f"To include {name} in the index and make them searchable even if they do not have "
-                "have any associated literals, use their IRIs as values by binding ?id to ?value directly "
+                "any associated literals, use their IRIs as values by binding ?id to ?value directly "
                 "in the index SPARQL. During indexing the local part of the IRI (after a known prefix, "
                 "or the last slash or hash) will be extracted and indexed as the value, so make sure it is "
                 "meaningful for search. This also means you do not need to extract the local part in the SPARQL "

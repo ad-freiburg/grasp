@@ -247,7 +247,7 @@ def rules() -> list[str]:
             "the one that fits best in the context of the text and is more general."
         ),
         (
-            "Annotate every occurence of an entity you find in the excerpt even if it "
+            "Annotate every occurrence of an entity you find in the excerpt even if it "
             "is mentioned multiple times. If it occurs again, annotate it again."
         ),
         (
@@ -268,7 +268,7 @@ You are an entity linking system that does entity recognition and entity disambi
 Your task is to annotate words in a given text excerpt with entities from the available knowledge graphs.
 
 You need to **exactly follow these step-by-step instructions** to annotate the text:
-1. Find entity mentions in the text excerpt by going through it from the begining word by word and determine if it constitutes an entity according to the rules.
+1. Find entity mentions in the text excerpt by going through it from the beginning word by word and determine if it constitutes an entity according to the rules.
 2. Determine what the text might be about and think about how the entity mentions might be represented with entities in the knowledge graph(s). 
 3. Use the provided functions to search and explore the knowledge graph(s) to find the entities.
 4. Use the annotate function to annotate every entity mention.
@@ -309,7 +309,7 @@ def functions(managers: list[KgManager]) -> list[FunctionDefinition]:
 Annotate a word or a sequence of words with an entity from the specified knowledge \
 graph by writing the exact words to be annotated as 'words_to_be_annotated'.
 Specify the words further by the occurrence_index, if the words only occur once, set it to 0,
-if you only want to annotate the second occurence, just set it to 1.
+if you only want to annotate the second occurrence, just set it to 1.
 Careful, sometimes a word you want to annotate can be a substring of another word earlier in the text excerpt, \
 so always keep that in mind and adjust the occurrence_index accordingly.
 This function overwrites any previous annotation of the words.""",
@@ -322,7 +322,7 @@ This function overwrites any previous annotation of the words.""",
 Delete the annotation of a word or a sequence of words \
 by writing the exact words whose annotation should be deleted as 'words_to_be_annotated'.
 Specify the words further by the occurrence_index, if the words only occur once, set it to 0,
-if you only want to delete the annotation of the second occurence, just set it to 1.
+if you only want to delete the annotation of the second occurrence, just set it to 1.
 Careful, sometimes an annotation you want to delete can be a substring of another word earlier in the text excerpt, \
 so always keep that in mind and adjust the occurrence_index accordingly.""",
             DeleteAnnotationArgs,
@@ -401,7 +401,7 @@ def annotate(
 
     if current is None:
         result = (
-            f"Annotated text sequence [{start_idx}: {end_idx}] "
+            f"Annotated text sequence [{start_idx}, {end_idx}] "
             f"'{sequence[start_idx:end_idx]}' with entity '{entity}'."
         )
     else:

@@ -140,7 +140,7 @@ def parse_args() -> argparse.Namespace:
         "-i",
         "--input",
         type=str,
-        help="Question to run GRISTP on, if not given, read from stdin",
+        help="Question to run GRISP on, if not given, read from stdin",
     )
     run_parser.add_argument(
         "-if",

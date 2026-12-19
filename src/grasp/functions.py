@@ -254,7 +254,7 @@ execute(kg="wikidata", sparql="SELECT ?job WHERE { wd:Q937 wdt:P106 ?job }")""",
             f"""\
 List triples from the knowledge graph satisfying the given subject, property, \
 and object constraints. At most {list_k} results are returned per page (use \
-pagintion to see more results).
+pagination to see more results).
 
 For example, to find triples with Albert Einstein as the subject in Wikidata, \
 do the following:

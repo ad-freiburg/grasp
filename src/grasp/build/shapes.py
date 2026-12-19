@@ -1114,7 +1114,7 @@ def build_shapes(
         except Exception as e:
             raise ValueError(
                 f"Schema pattern validation failed: could not query classes ({e}). "
-                "Check that the pattern binds ?property (and optionally ?target) for {CLASS}."
+                "Check that the pattern binds ?property, ?other and ?dir for {CLASS}."
             ) from e
         schema_classes = [row["class"] for row in class_rows]
 
@@ -1157,7 +1157,8 @@ def build_shapes(
         except Exception as e:
             logger.warning(
                 f"Skipping {c_iri}: profiling query failed ({e}). "
-                "To retry, increase timeouts in the shape config and re-run with --overwrite."
+                "To retry, increase sparql_query_timeout and sparql_read_timeout in the config "
+                "and re-run with --overwrite."
             )
             skipped += 1
             continue
