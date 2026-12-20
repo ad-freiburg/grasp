@@ -472,7 +472,7 @@ def parse_args() -> argparse.Namespace:
     eval_judge_parser.add_argument(
         "config",
         type=str,
-        help="Path to the GRASP configuration file (used for the judge)",
+        help="Path to the judge configuration file, e.g. configs/judge.yaml",
     )
     eval_judge_parser.add_argument(
         "input_file",

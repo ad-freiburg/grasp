@@ -159,7 +159,8 @@ tar -xzf train-example-index.tar.gz
 # OPENAI_API_KEY env variable (see section about supported models below).
 
 # Tip: Set --log-level DEBUG to show the individual steps of GRASP
-# (reasoning and function calls) in a nicely formatted way.
+# (reasoning and function calls) in a nicely formatted way. It goes before
+# the command, e.g. grasp --log-level DEBUG run configs/run.yaml.
 
 # Run GRASP on an input and output the result to stdout as JSON with metadata.
 # Actual output for the task is in the "output" field of that JSON object.
@@ -219,9 +220,9 @@ grasp file configs/run.yaml \
 grasp file -h
 
 # Visualize the interaction trace from a GRASP output file (reads JSONL from stdin):
-cat data/benchmark/wikidata/qald10/outputs/gpt-41.jsonl | grasp show
+cat data/benchmark/wikidata/qald10/outputs/gpt-41.jsonl | grasp show --format jsonl
 # Skip system/config/function messages for a more compact view:
-cat data/benchmark/wikidata/qald10/outputs/gpt-41.jsonl | grasp show --skip-system
+cat data/benchmark/wikidata/qald10/outputs/gpt-41.jsonl | grasp show --format jsonl --skip-system
 
 # You can also run GRASP in a client-server setup. This is also the server
 # that powers the corresponding web app.
@@ -243,7 +244,7 @@ grasp evaluate f1 wikidata \
 
 # Use a judge model to pick the best output from multiple prediction files.
 # The last argument is the output evaluation file:
-grasp evaluate judge configs/run.yaml \
+grasp evaluate judge configs/judge.yaml \
   data/benchmark/wikidata/qald10/test.jsonl \
   data/benchmark/wikidata/qald10/outputs/model1.jsonl \
   data/benchmark/wikidata/qald10/outputs/model2.jsonl \
@@ -337,7 +338,7 @@ Server-specific config options (see `ServerConfig` in the
   `header` and `data`, for `"entity-linking"` a JSON object with `data` and the
   optional fields shown above)
 - `knowledge_graphs`: list of one or more KG names available on the server
-- `past` *(optional)*: conversation history for multi-turn interactions, with fields `messages` (list of previous messages) and `known` (set of known entity/property IRIs)
+- `past` *(optional)*: conversation history for multi-turn interactions, with fields `messages` (list of previous messages) and `provenance` (the provenance state of the previous output)
 
 **Response:** GRASP output as a JSON object
 
