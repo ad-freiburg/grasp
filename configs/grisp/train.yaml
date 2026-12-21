@@ -28,13 +28,12 @@ gradient_checkpointing: env(GRADIENT_CHECKPOINTING:true)
 num_epochs: env(NUM_EPOCHS:1)
 
 skeleton_p: env(SKELETON_P:0.2)
-selection_p: env(SELECTION_P:0.2)
 
 lr: env(LR:1e-4)
 
 lora:
   r: env(LORA_R:32)
-  alpha: env(LORA_ALPHA:32)
+  lora_alpha: env(LORA_ALPHA:32)
   dropout: env(LORA_DROPOUT:0.05)
   target_modules: env(LORA_TARGET_MODULES:all-linear)
   save_modules: env(LORA_SAVE_MODULES:null)
