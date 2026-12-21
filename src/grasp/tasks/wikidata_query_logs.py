@@ -12,13 +12,6 @@ from grasp.sparql.utils import (
 from grasp.tasks.sparql_to_question import SparqlToQuestionTask
 
 
-def rules() -> list[str]:
-    return [
-        "You can use the cancel function at any time to stop the task without producing an output "
-        "(e.g. if the SPARQL query is invalid or does not make sense).",
-    ]
-
-
 def system_information(config: GraspConfig) -> str:
     task_kwargs = config.task_kwargs.get("wikidata-query-logs", {})
     max_questions = task_kwargs.get("max_questions", 3)
@@ -107,9 +100,6 @@ class WdqlTask(SparqlToQuestionTask):
 
     def system_information(self) -> str:
         return system_information(self.config)
-
-    def rules(self) -> list[str]:
-        return rules()
 
     def setup(self, input: Any) -> str:
         assert isinstance(input, str), (
