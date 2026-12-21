@@ -6,7 +6,7 @@ from grasp.configs import GraspConfig
 from grasp.function_args import Sparql
 from grasp.functions import ExecutionResult, selection_groups
 from grasp.manager import KgManager
-from grasp.model import FunctionDefinition, Message, Response, ToolCall
+from grasp.model import FunctionDefinition, Message, Response
 from grasp.tasks.base import GraspTask
 from grasp.tasks.utils import format_sparql_result, prepare_sparql_result
 from grasp.utils import format_list
@@ -124,12 +124,6 @@ def prepare_sparql(
     )
 
 
-def get_output_call(response: Response) -> ToolCall:
-    # the last answer or cancel call, there can be other calls in the same step
-    calls = [c for c in response.tool_calls if c.name in {"answer", "cancel"}]
-    return calls[-1]
-
-
 def output(
     messages: list[Message],
     managers: list[KgManager],
@@ -139,7 +133,9 @@ def output(
     try:
         last = messages[-1]
         assert isinstance(last.content, Response)
-        tool_call = get_output_call(last.content)
+        # the last answer or cancel call, there can be other calls in the same step
+        calls = [c for c in last.content.tool_calls if c.name in {"answer", "cancel"}]
+        tool_call = calls[-1]
         output: dict[str, Any] = {"formatted": "No output", **tool_call.args}
         if tool_call.name == "answer":
             answer_args = AnswerArgs.model_validate(tool_call.args)

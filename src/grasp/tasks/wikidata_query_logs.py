@@ -1,9 +1,7 @@
 from typing import Any
 
 from grasp.configs import GraspConfig
-from grasp.functions import ExecutionResult, selection_groups
 from grasp.manager import KgManager
-from grasp.model import FunctionDefinition, Message, Response
 from grasp.sparql.utils import (
     find,
     find_all,
@@ -11,15 +9,7 @@ from grasp.sparql.utils import (
     parse_to_string_with_whitespace,
     remove_node,
 )
-from grasp.tasks.base import GraspTask
-from grasp.tasks.sparql_to_question import (
-    AnswerArgs,
-    CancelArgs,
-    functions,
-    get_output_call,
-)
-from grasp.tasks.utils import format_sparql_result, prepare_sparql_result
-from grasp.utils import format_list
+from grasp.tasks.sparql_to_question import SparqlToQuestionTask
 
 
 def rules() -> list[str]:
@@ -112,98 +102,7 @@ def clean_sparql(sparql: str, managers: list[KgManager]) -> str:
     return sparql
 
 
-def prepare_sparql(
-    sparql: str,
-    managers: list[KgManager],
-    max_rows: int = 10,
-    max_columns: int = 10,
-    remove_known: bool = False,
-) -> tuple[ExecutionResult, str]:
-    assert len(managers) == 1, "Only one kg manager expected"
-    manager = managers[0]
-    result, selections = prepare_sparql_result(
-        sparql,
-        manager.kg,
-        managers,
-        max_rows,
-        max_columns,
-    )
-
-    # by default the sparql comes with fix_prefixes
-    # for the input we do not want that, so we re-apply prefix
-    # fixing and prettifying here
-    if remove_known:
-        try:
-            result.sparql = manager.fix_prefixes(result.sparql, remove_known=True)
-        except Exception:
-            pass
-
-    return result, format_sparql_result(
-        manager.kg,
-        result,
-        selection_groups(selections),
-    )
-
-
-def input_and_state(
-    sparql: str,
-    managers: list[KgManager],
-    max_rows: int,
-    max_columns: int,
-) -> tuple[str, None]:
-    sparql = clean_sparql(sparql, managers)
-    _, formatted = prepare_sparql(
-        sparql,
-        managers,
-        max_rows,
-        max_columns,
-        remove_known=True,
-    )
-    return formatted, None
-
-
-def output(
-    messages: list[Message],
-    managers: list[KgManager],
-    max_rows: int = 10,
-    max_columns: int = 10,
-) -> Any | None:
-    try:
-        last = messages[-1]
-        assert isinstance(last.content, Response)
-        tool_call = get_output_call(last.content)
-        output: dict[str, Any] = {"formatted": "No output", **tool_call.args}
-        if tool_call.name == "answer":
-            answer_args = AnswerArgs.model_validate(tool_call.args)
-            output["type"] = "answer"
-            questions = answer_args.questions
-            output["formatted"] = f"Questions:\n{format_list(questions)}\n\n"
-
-            result, formatted = prepare_sparql(
-                answer_args.sparql,
-                managers,
-                max_rows,
-                max_columns,
-            )
-
-            output["sparql_fixed"] = result.sparql
-            output["sparql_result"] = result.tool_result().model_dump()
-
-            output["formatted"] += formatted
-
-        else:
-            cancel_args = CancelArgs.model_validate(tool_call.args)
-            output["type"] = "cancel"
-            output["reason"] = cancel_args.reason
-            output["formatted"] = f"Cancelled:\n{cancel_args.reason}"
-
-        return output
-
-    except Exception:
-        return None
-
-
-class WdqlTask(GraspTask):
+class WdqlTask(SparqlToQuestionTask):
     name = "wikidata-query-logs"
 
     def system_information(self) -> str:
@@ -212,48 +111,8 @@ class WdqlTask(GraspTask):
     def rules(self) -> list[str]:
         return rules()
 
-    def function_definitions(self) -> list[FunctionDefinition]:
-        return functions()
-
-    def call_function(
-        self,
-        fn_name: str,
-        fn_args: dict,
-        known: set[str],
-        example_indices: dict | None,
-    ) -> str:
-        if fn_name == "answer" or fn_name == "cancel":
-            return "Stopping"
-
-        else:
-            raise ValueError(f"Unknown function {fn_name}")
-
-    def done(self, fn_name: str) -> bool:
-        return fn_name in {"answer", "cancel"}
-
-    def limit_functions(self) -> list[str] | None:
-        return ["answer", "cancel"]
-
     def setup(self, input: Any) -> str:
         assert isinstance(input, str), (
-            "Input for wikidata-query-logs must be a string (SPARQL query)"
+            f"Input for {self.name} must be a string (SPARQL query)"
         )
-        formatted, _ = input_and_state(
-            input,
-            self.managers,
-            self.config.execute_max_rows,
-            self.config.execute_max_columns,
-        )
-        return formatted
-
-    def output(self, messages: list[Message]) -> dict | None:
-        return output(
-            messages,
-            self.managers,
-            self.config.execute_max_rows,
-            self.config.execute_max_columns,
-        )
-
-    @property
-    def default_input_field(self) -> str | None:
-        return "sparql"
+        return super().setup(clean_sparql(input, self.managers))
