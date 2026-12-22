@@ -347,11 +347,17 @@ class OpenAIResponsesModel(Model):
         tool_calls = []
 
         for output in response.output:
-            if output.type == "message" and output.content:
-                message = ResponseMessage(
-                    id=output.id,
-                    content="\n\n".join(entry.text for entry in output.content),
-                )
+            if output.type == "message":
+                # a refusal has no text, only the refusal itself
+                content = [
+                    entry.text if entry.type == "output_text" else entry.refusal
+                    for entry in output.content
+                ]
+                if content:
+                    message = ResponseMessage(
+                        id=output.id,
+                        content="\n\n".join(content),
+                    )
 
             elif output.type == "reasoning":
                 # reasoning
