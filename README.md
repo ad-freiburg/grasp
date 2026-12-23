@@ -437,7 +437,9 @@ Fields set under `info` in the config overwrite the ones from `info.json`.
 GRASP sends its query timeout to QLever endpoints, so QLever stops queries
 GRASP has given up on. It takes precedence over a `timeout` in `params`, which
 then only applies to requests without a timeout, such as `grasp data`
-downloads. For other SPARQL servers, set `backend: other` under `info`.
+downloads. QLever only allows timeouts above its own limit with an
+`access-token` in `params`, so without one GRASP sends at most that limit. For
+other SPARQL servers, set `backend: other` under `info`.
 
 **Basic Auth**
 
