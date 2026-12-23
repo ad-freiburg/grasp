@@ -274,7 +274,7 @@ def backend_params(
         if request_timeout is None:
             return {}
         # QLever rejects timeouts above its limit without an access token
-        if "access-token" not in params and "Authorization" not in headers:
+        if "access-token" not in params:
             limit = qlever_timeout_limit(endpoint, headers, auth)
             request_timeout = min(request_timeout, limit)
         # stops QLever from running queries we gave up on
@@ -401,7 +401,7 @@ def execute(
                     f"Endpoint {endpoint} requires authentication but no "
                     "credentials were sent, set GRASP_BASICAUTH_<KG>_USER "
                     "and GRASP_BASICAUTH_<KG>_PASSWD for the knowledge graph "
-                    "in question",
+                    f"in question: {body}",
                     sparql,
                     status_code=status,
                 ) from e

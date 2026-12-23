@@ -246,9 +246,7 @@ class TestServerTimeout:
     def test_not_limited_with_token(self, posted, get):
         manager = self.manager(params={"access-token": "token"})
         manager.execute_sparql("ASK { ?s ?p ?o }", 300.0)
-        manager = self.manager(headers={"Authorization": "Bearer token"})
-        manager.execute_sparql("ASK { ?s ?p ?o }", 300.0)
-        assert [data["timeout"] for data in posted] == ["300000ms", "300000ms"]
+        assert posted[0]["timeout"] == "300000ms"
         assert get.call_count == 0
 
     @pytest.mark.parametrize(
@@ -327,7 +325,10 @@ def test_credentials_hint_for_basic_auth_proxy(monkeypatch):
         "grasp.sparql.execute.requests.post",
         Mock(return_value=response),
     )
-    with pytest.raises(SparqlExecuteException, match="GRASP_BASICAUTH"):
+    with pytest.raises(
+        SparqlExecuteException,
+        match="GRASP_BASICAUTH.*<html>401</html>",
+    ):
         execute("ASK { ?s ?p ?o }", "http://test", load_sparql_parser())
 
 
