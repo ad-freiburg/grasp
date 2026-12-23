@@ -253,7 +253,11 @@ class TestServerTimeout:
 
     @pytest.mark.parametrize(
         "failure",
-        [requests.ConnectionError(), settings_response(status_code=503)],
+        [
+            requests.ConnectionError(),
+            settings_response(status_code=401),
+            settings_response(status_code=503),
+        ],
     )
     def test_limit_requested_again_after_failure(self, posted, get, failure):
         get.side_effect = [failure, settings_response()]
@@ -312,6 +316,18 @@ def test_qlever_message_for_forbidden(monkeypatch):
         Mock(return_value=response),
     )
     with pytest.raises(SparqlExecuteException, match="timeout too high"):
+        execute("ASK { ?s ?p ?o }", "http://test", load_sparql_parser())
+
+
+def test_credentials_hint_for_basic_auth_proxy(monkeypatch):
+    response = Mock(status_code=401, text="<html>401</html>")
+    response.json.side_effect = requests.JSONDecodeError("", "", 0)
+    response.raise_for_status.side_effect = requests.HTTPError(response=response)
+    monkeypatch.setattr(
+        "grasp.sparql.execute.requests.post",
+        Mock(return_value=response),
+    )
+    with pytest.raises(SparqlExecuteException, match="GRASP_BASICAUTH"):
         execute("ASK { ?s ?p ?o }", "http://test", load_sparql_parser())
 
 

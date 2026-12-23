@@ -246,8 +246,8 @@ def qlever_timeout_limit(
     except requests.RequestException:
         return math.inf
 
-    if response.status_code == 429 or response.status_code >= 500:
-        # temporary problem, ask again next time
+    if response.status_code in (401, 403, 429) or response.status_code >= 500:
+        # missing credentials or temporary problem, ask again next time
         return math.inf
 
     try:
