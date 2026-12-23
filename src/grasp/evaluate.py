@@ -52,6 +52,8 @@ def get_result_or_error(
     timeout: float = 300.0,
     sparql_result_max_rows: int | None = None,
     auth: tuple[str, str] | None = None,
+    headers: dict[str, str] | None = None,
+    params: dict[str, str] | None = None,
 ) -> tuple[SelectResult | AskResult | None, str | None]:
     try:
         result = execute(
@@ -60,6 +62,8 @@ def get_result_or_error(
             sparql_parser,
             request_timeout=timeout,
             read_timeout=timeout,
+            headers=headers,
+            params=params,
             sparql_result_max_rows=sparql_result_max_rows,
             auth=auth,
         )
@@ -129,7 +133,13 @@ def evaluate_f1(
     info = load_kg_info(kg)
     prefixes, _, _ = merge_prefixes(prefixes, info.prefixes or {}, logger)
 
-    endpoint = endpoint or info.endpoint or get_qlever_endpoint(kg)
+    headers = params = None
+    if endpoint is None:
+        # headers and params can contain secrets for the endpoint of the
+        # knowledge graph, never send them to another one
+        endpoint = info.endpoint or get_qlever_endpoint(kg)
+        headers = info.headers
+        params = info.params
 
     auth = get_basic_auth(kg)
 
@@ -190,6 +200,8 @@ def evaluate_f1(
             timeout,
             sparql_result_max_rows,
             auth,
+            headers,
+            params,
         )
         evaluations[id] = {
             "target": {
@@ -219,6 +231,8 @@ def evaluate_f1(
                 timeout,
                 sparql_result_max_rows,
                 auth,
+                headers,
+                params,
             )
 
         if pred_result is not None:
