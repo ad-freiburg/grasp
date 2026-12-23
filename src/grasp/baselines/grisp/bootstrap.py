@@ -357,7 +357,6 @@ def main(args: argparse.Namespace) -> None:
                 manager.auth,
                 manager.headers,
                 manager.params,
-                manager.backend,
             )
             if err is not None:
                 logger.debug(f"Error executing query for F1:\n{err}\n\n{sparql}")
