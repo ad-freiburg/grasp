@@ -26,6 +26,10 @@ def evaluate(monkeypatch, tmp_path):
         )
         monkeypatch.setattr("grasp.evaluate.load_kg_info", lambda kg: info)
         monkeypatch.setattr("grasp.sparql.execute.requests.post", post)
+        monkeypatch.setattr(
+            "grasp.sparql.execute.qlever_timeout_limit",
+            lambda *_: 30.0,
+        )
 
         inputs = str(tmp_path / "inputs.jsonl")
         dump_jsonl([{"id": "1", "question": "?", "sparql": SPARQL}], inputs)
@@ -56,13 +60,13 @@ def test_evaluation_timeout_with_token(evaluate):
     assert data == {"access-token": "token", "timeout": "300000ms", "query": SPARQL}
 
 
-def test_no_evaluation_timeout_without_token(evaluate):
+def test_limited_timeout_without_token(evaluate):
     _, _, data = evaluate({"send": "100"})
-    assert data == {"send": "100", "query": SPARQL}
+    assert data == {"send": "100", "timeout": "30000ms", "query": SPARQL}
 
 
 def test_no_headers_and_params_for_other_endpoint(evaluate):
     endpoint, headers, data = evaluate({"access-token": "token"}, "http://other")
     assert endpoint == "http://other"
     assert "X-Api-Key" not in headers
-    assert data == {"query": SPARQL}
+    assert data == {"timeout": "30000ms", "query": SPARQL}

@@ -54,11 +54,8 @@ def get_result_or_error(
     auth: tuple[str, str] | None = None,
     headers: dict[str, str] | None = None,
     params: dict[str, str] | None = None,
+    backend: str = "other",
 ) -> tuple[SelectResult | AskResult | None, str | None]:
-    if params and "access-token" in params:
-        # QLever only allows timeouts above its own limit with a token
-        params = {**params, "timeout": f"{round(timeout * 1000)}ms"}
-
     try:
         result = execute(
             sparql,
@@ -70,6 +67,7 @@ def get_result_or_error(
             params=params,
             sparql_result_max_rows=sparql_result_max_rows,
             auth=auth,
+            backend=backend,
         )
     except Exception as e:
         return None, str(e)
@@ -206,6 +204,7 @@ def evaluate_f1(
             auth,
             headers,
             params,
+            info.backend,
         )
         evaluations[id] = {
             "target": {
@@ -237,6 +236,7 @@ def evaluate_f1(
                 auth,
                 headers,
                 params,
+                info.backend,
             )
 
         if pred_result is not None:
