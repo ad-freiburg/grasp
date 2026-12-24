@@ -20,7 +20,7 @@ from grasp.configs import KgInfo, NamedIndexConfig
 from grasp.manager.normalizer import Normalizer
 from grasp.search_params import SearchParams, resolve_index_search_params
 from grasp.sparql.types import STANDARD_INDEX_NAMES, TermKind
-from grasp.sparql.utils import find_longest_prefix
+from grasp.sparql.utils import REQUEST_TIMEOUT, find_longest_prefix
 from grasp.utils import get_index_dir
 
 SearchIndex = KeywordIndex | EmbeddingIndex | FuzzyIndex
@@ -385,7 +385,11 @@ def load_image_from_url(url: str) -> np.ndarray:
             path = url[len("file://") :]
             image = Image.open(path).convert("RGB")
         else:
-            response = requests.get(url, headers={"User-Agent": "grasp-rdf"})
+            response = requests.get(
+                url,
+                headers={"User-Agent": "grasp-rdf"},
+                timeout=REQUEST_TIMEOUT,
+            )
             response.raise_for_status()
             image = Image.open(BytesIO(response.content)).convert("RGB")
         return np.array(image)

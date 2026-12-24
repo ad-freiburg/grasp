@@ -1,6 +1,11 @@
 from unittest.mock import Mock
 
+import pytest
+import requests
+
 from grasp.manager import KgManager
+from grasp.manager.utils import load_image_from_url
+from grasp.sparql.utils import REQUEST_TIMEOUT
 
 
 # identifiers ending in "-v" are a variant of the identifier before it
@@ -38,3 +43,11 @@ def test_candidate_identifiers_mapped_per_index():
         "c1": [],
         "c2": [],
     }
+
+
+def test_load_image_from_url_has_timeout(monkeypatch):
+    get = Mock(side_effect=requests.Timeout("timed out"))
+    monkeypatch.setattr("grasp.manager.utils.requests.get", get)
+    with pytest.raises(IOError, match="timed out"):
+        load_image_from_url("http://test/image.png")
+    assert get.call_args.kwargs["timeout"] == REQUEST_TIMEOUT
