@@ -1,3 +1,5 @@
+import math
+import re
 import time
 from typing import Any, Iterator
 
@@ -213,15 +215,68 @@ def stream_result(
     return SelectResult(head["vars"], read, complete)
 
 
+# maximum timeouts in seconds by QLever endpoint
+QLEVER_TIMEOUT_LIMITS: dict[str, float] = {}
+
+
+def parse_qlever_duration(duration: str) -> float:
+    match = re.fullmatch(r"(\d+)(ms|s|min|h)", duration)
+    if match is None:
+        raise ValueError(f"Invalid duration {duration}")
+    return int(match[1]) * {"ms": 0.001, "s": 1, "min": 60, "h": 3600}[match[2]]
+
+
+def qlever_timeout_limit(
+    endpoint: str,
+    headers: dict[str, str],
+    auth: tuple[str, str] | None,
+) -> float:
+    # the maximum timeout QLever allows without an access token
+    if endpoint in QLEVER_TIMEOUT_LIMITS:
+        return QLEVER_TIMEOUT_LIMITS[endpoint]
+
+    try:
+        response = requests.get(
+            endpoint,
+            params={"cmd": "get-settings"},
+            headers={"User-Agent": "grasp-rdf", **headers},
+            auth=auth,
+            timeout=5.0,
+        )
+    except requests.RequestException:
+        return math.inf
+
+    if response.status_code in (401, 403, 429) or response.status_code >= 500:
+        # missing credentials or temporary problem, ask again next time
+        return math.inf
+
+    try:
+        limit = parse_qlever_duration(response.json()["default-query-timeout"])
+    except (ValueError, KeyError, TypeError):
+        # not a QLever endpoint or a version without this setting
+        limit = math.inf
+
+    QLEVER_TIMEOUT_LIMITS[endpoint] = limit
+    return limit
+
+
 def backend_params(
     backend: str,
     request_timeout: float | tuple[float, float] | None,
+    endpoint: str,
+    headers: dict[str, str],
+    params: dict[str, str],
+    auth: tuple[str, str] | None,
 ) -> dict[str, str]:
     if backend == "qlever":
         if isinstance(request_timeout, tuple):
             request_timeout = request_timeout[1]
         if request_timeout is None:
             return {}
+        # QLever rejects timeouts above its limit without an access token
+        if "access-token" not in params:
+            limit = qlever_timeout_limit(endpoint, headers, auth)
+            request_timeout = min(request_timeout, limit)
         # stops QLever from running queries we gave up on
         return {"timeout": f"{round(request_timeout * 1000)}ms"}
 
@@ -269,7 +324,14 @@ def execute(
                 data={
                     **params,
                     # the request timeout wins over a timeout in params
-                    **backend_params(backend, request_timeout),
+                    **backend_params(
+                        backend,
+                        request_timeout,
+                        endpoint,
+                        headers,
+                        params,
+                        auth,
+                    ),
                     "query": sparql,
                 },
                 timeout=request_timeout,
@@ -332,14 +394,14 @@ def execute(
 
             client_error = status and int(status / 100) == 4
 
-            if status in (401, 403) and auth is None:
+            if status in (401, 403) and auth is None and qlever_ex is None:
                 # almost always a missing Basic Auth configuration, which is
                 # not obvious from the bare status code
                 raise SparqlExecuteException(
                     f"Endpoint {endpoint} requires authentication but no "
                     "credentials were sent, set GRASP_BASICAUTH_<KG>_USER "
                     "and GRASP_BASICAUTH_<KG>_PASSWD for the knowledge graph "
-                    "in question",
+                    f"in question: {body}",
                     sparql,
                     status_code=status,
                 ) from e

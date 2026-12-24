@@ -1,12 +1,15 @@
 import json
+from unittest.mock import Mock
 
 import pytest
+import requests
 
 from grasp.configs import GraspConfig, KgInfo
 from grasp.manager import KgManager
 from grasp.sparql.execute import (
     SparqlExecuteException,
-    backend_params,
+    execute,
+    parse_qlever_duration,
     stream_result,
 )
 from grasp.sparql.types import (
@@ -16,7 +19,7 @@ from grasp.sparql.types import (
     ResultFormat,
     SelectResult,
 )
-from grasp.sparql.utils import load_ntriples_parser
+from grasp.sparql.utils import load_ntriples_parser, load_sparql_parser
 
 NT_PARSER = load_ntriples_parser()
 
@@ -199,6 +202,22 @@ class TestStreamResultNtriples:
         assert response.closed
 
 
+def settings_response(limit: str = "30s", status_code: int = 200) -> Mock:
+    response = Mock(status_code=status_code)
+    response.json.return_value = {"default-query-timeout": limit}
+    return response
+
+
+@pytest.fixture
+def get(monkeypatch):
+    # answer requests for the settings of a QLever endpoint
+    monkeypatch.setattr("grasp.sparql.execute.QLEVER_TIMEOUT_LIMITS", {})
+    get = Mock(return_value=settings_response())
+    monkeypatch.setattr("grasp.sparql.execute.requests.get", get)
+    return get
+
+
+@pytest.mark.usefixtures("get")
 class TestServerTimeout:
     @pytest.fixture
     def posted(self, monkeypatch):
@@ -216,11 +235,42 @@ class TestServerTimeout:
         info = KgInfo(endpoint="http://test", **kwargs)
         return KgManager("test", **info.model_dump())
 
-    def test_backend_params(self):
-        assert backend_params("qlever", (4.0, 6.0)) == {"timeout": "6000ms"}
-        assert backend_params("qlever", 5.5) == {"timeout": "5500ms"}
-        assert backend_params("qlever", None) == {}
-        assert backend_params("other", 30) == {}
+    def test_limited_without_token(self, posted, get):
+        manager = self.manager()
+        for timeout in [5.5, 300.0]:
+            manager.execute_sparql("ASK { ?s ?p ?o }", timeout)
+        assert [data["timeout"] for data in posted] == ["5500ms", "30000ms"]
+        # settings are only requested once
+        assert get.call_count == 1
+
+    def test_not_limited_with_token(self, posted, get):
+        manager = self.manager(params={"access-token": "token"})
+        manager.execute_sparql("ASK { ?s ?p ?o }", 300.0)
+        assert posted[0]["timeout"] == "300000ms"
+        assert get.call_count == 0
+
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            requests.ConnectionError(),
+            settings_response(status_code=401),
+            settings_response(status_code=503),
+        ],
+    )
+    def test_limit_requested_again_after_failure(self, posted, get, failure):
+        get.side_effect = [failure, settings_response()]
+        manager = self.manager()
+        for _ in range(2):
+            manager.execute_sparql("ASK { ?s ?p ?o }", 300.0)
+        assert [data["timeout"] for data in posted] == ["300000ms", "30000ms"]
+
+    def test_endpoint_without_limit(self, posted, get):
+        get.return_value.json.return_value = {}
+        manager = self.manager()
+        for _ in range(2):
+            manager.execute_sparql("ASK { ?s ?p ?o }", 300.0)
+        assert [data["timeout"] for data in posted] == ["300000ms", "300000ms"]
+        assert get.call_count == 1
 
     def test_execute_and_info_timeouts(self, posted):
         manager = self.manager()
@@ -246,6 +296,43 @@ class TestServerTimeout:
         assert [data["timeout"] for data in posted] == ["30000ms", "12h"]
 
 
+def test_parse_qlever_duration():
+    assert parse_qlever_duration("500ms") == 0.5
+    assert parse_qlever_duration("30s") == 30
+    assert parse_qlever_duration("5min") == 300
+    assert parse_qlever_duration("12h") == 43200
+    with pytest.raises(ValueError):
+        parse_qlever_duration("30")
+
+
+def test_qlever_message_for_forbidden(monkeypatch):
+    response = Mock(status_code=403)
+    response.json.return_value = {"exception": "User submitted timeout too high"}
+    response.raise_for_status.side_effect = requests.HTTPError(response=response)
+    monkeypatch.setattr(
+        "grasp.sparql.execute.requests.post",
+        Mock(return_value=response),
+    )
+    with pytest.raises(SparqlExecuteException, match="timeout too high"):
+        execute("ASK { ?s ?p ?o }", "http://test", load_sparql_parser())
+
+
+def test_credentials_hint_for_basic_auth_proxy(monkeypatch):
+    response = Mock(status_code=401, text="<html>401</html>")
+    response.json.side_effect = requests.JSONDecodeError("", "", 0)
+    response.raise_for_status.side_effect = requests.HTTPError(response=response)
+    monkeypatch.setattr(
+        "grasp.sparql.execute.requests.post",
+        Mock(return_value=response),
+    )
+    with pytest.raises(
+        SparqlExecuteException,
+        match="GRASP_BASICAUTH.*<html>401</html>",
+    ):
+        execute("ASK { ?s ?p ?o }", "http://test", load_sparql_parser())
+
+
+@pytest.mark.usefixtures("get")
 def test_graph_result_for_construct_and_describe(monkeypatch):
     accepted: list[str] = []
 
