@@ -55,6 +55,8 @@ def output(messages: list[Message]) -> dict | None:
 
 class GeneralQaTask(SparqlQaTask):
     name = "general-qa"
+    # the sparql-qa feedback expects a SPARQL query as output
+    feedback_task = None
 
     def system_information(self) -> str:
         return system_information()
@@ -83,6 +85,16 @@ class GeneralQaTask(SparqlQaTask):
 
     def done(self, fn_name: str) -> bool:
         return False
+
+    def limit_message(self) -> str:
+        return (
+            "The step or time limit is reached. You have one last step, "
+            "give your final answer now without calling any functions."
+        )
+
+    def limit_functions(self) -> list[str] | None:
+        # the answer is a message, so there is no function to restrict to
+        return None
 
     def output(self, messages: list[Message]) -> dict | None:
         return output(messages)
