@@ -24,7 +24,6 @@ def build_index(
     embedding_model: str | None = None,
     embedding_device: str | None = None,
     embedding_batch_size: int = 256,
-    embedding_dim: int | None = None,
     log_level: str | int | None = None,
     overwrite: bool = False,
     build_params: EmbeddingBuildParams | None = None,
@@ -69,7 +68,6 @@ def build_index(
             model_name=embedding_model,
             device=embedding_device,
             batch_size=embedding_batch_size,
-            dim=embedding_dim,
         )
 
         EmbeddingIndex.build(data, embedding_path, index_dir)
@@ -91,12 +89,11 @@ def generate_embeddings(
     model_name: str,
     device: str | None = None,
     batch_size: int = 256,
-    dim: int | None = None,
 ):
     model = SentenceTransformerModel(model_name, device)
 
     texts = list(flatten(fields for _, fields in data))
-    embedding = model.embed(texts, dim, batch_size, show_progress=True)
+    embedding = model.embed(texts, batch_size=batch_size, show_progress=True)
 
     save_file(
         {"embedding": embedding},
