@@ -92,6 +92,13 @@ def add_overwrite_arg(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {number}")
+    return number
+
+
 def add_start_round_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--start-round",
@@ -514,6 +521,14 @@ def parse_args() -> argparse.Namespace:
         help="Show the formatted ground-truth SPARQL result to the judge.",
     )
 
+    for eval_file_parser in (eval_f1_parser, eval_judge_parser):
+        eval_file_parser.add_argument(
+            "--retry-failed",
+            action="store_true",
+            help="Rerun failed evaluations",
+        )
+        add_overwrite_arg(eval_file_parser)
+
     eval_expert_parser = eval_subparsers.add_parser(
         "expert",
         help="Launch a blind expert evaluation Streamlit app over GRASP outputs",
@@ -553,13 +568,6 @@ def parse_args() -> argparse.Namespace:
         default="/expert",
         help="Base URL path for the Streamlit app; defaults to /expert",
     )
-
-    eval_parser.add_argument(
-        "--retry-failed",
-        action="store_true",
-        help="Rerun failed evaluations",
-    )
-    add_overwrite_arg(eval_parser)
 
     # get data for GRASP indices
     data_parser = subparsers.add_parser(
@@ -691,7 +699,7 @@ def parse_args() -> argparse.Namespace:
     )
     index_parser.add_argument(
         "--profile-windows",
-        type=int,
+        type=positive_int,
         default=None,
         help="Number of windows to sample large classes from, 1 for the first "
         "instances only (shapes only)",
@@ -823,7 +831,7 @@ def run_grasp(args: argparse.Namespace) -> None:
     outputs = []
     if run_on_file:
         if args.input_file is None:
-            inputs = [json.loads(line) for line in sys.stdin]
+            inputs = [json.loads(line) for line in sys.stdin if line.strip()]
         else:
             inputs = load_jsonl(args.input_file)
 
@@ -842,7 +850,7 @@ def run_grasp(args: argparse.Namespace) -> None:
             random.shuffle(inputs)
 
         skip = max(0, args.skip)
-        take = args.take or len(inputs)
+        take = len(inputs) if args.take is None else max(0, args.take)
         inputs = inputs[skip : skip + take]
 
         if args.output_file:
@@ -1033,7 +1041,7 @@ def evaluate_grasp(args: argparse.Namespace) -> None:
         )
 
     elif eval_cmd == "expert":
-        evaluate_with_expert(
+        code = evaluate_with_expert(
             args.input_file,
             args.prediction_files,
             args.evaluation_file,
@@ -1042,6 +1050,7 @@ def evaluate_grasp(args: argparse.Namespace) -> None:
             args.base_url_path,
             args.log_level,
         )
+        sys.exit(code)
 
 
 def show_grasp(args: argparse.Namespace) -> None:
@@ -1401,7 +1410,7 @@ def main():
         show_grasp(args)
 
     elif args.command == "examples":
-        model = SentenceTransformerModel(args.emb_model)
+        model = SentenceTransformerModel(args.emb_model, args.emb_device)
         index = task_to_index(args.task)
         index.build(
             args.examples_file,
