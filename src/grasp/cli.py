@@ -127,11 +127,6 @@ def add_embedding_args(parser: argparse.ArgumentParser) -> None:
         help="Device to use for the embedding model",
     )
     group.add_argument(
-        "--emb-dim",
-        type=int,
-        help="Embedding dimensionality",
-    )
-    group.add_argument(
         "--emb-batch-size",
         "--batch-size",
         type=int,
@@ -1384,7 +1379,6 @@ def main():
                 args.emb_model,
                 args.emb_device,
                 args.emb_batch_size,
-                args.emb_dim,
                 args.log_level,
                 args.overwrite,
                 get_embedding_build_params(args),
