@@ -77,7 +77,7 @@ def load_kg_manager_cached(kg_config_path: str):
 
 
 @st.cache_data
-def load_jsonl_cached(path: str, _mtime: float) -> list:
+def load_jsonl_cached(path: str, mtime: float) -> list:
     return load_jsonl(path)
 
 
@@ -109,12 +109,6 @@ def load_evaluation(path: str, prediction_files: list[str]) -> dict:
     if os.path.exists(path):
         try:
             data = load_json(path)
-            if data.get("prediction_files") != prediction_files:
-                st.warning(
-                    "Existing evaluation file references different prediction_files "
-                    "than those passed on the command line. Using the CLI list; "
-                    "previously-saved per-id indices will still refer to the stored order."
-                )
             data.setdefault("prediction_files", prediction_files)
             data.setdefault("evaluations", {})
             return data
@@ -242,6 +236,15 @@ def main() -> None:
     if state_key not in st.session_state:
         st.session_state[state_key] = load_evaluation(args.evaluation, prediction_files)
     evaluation_state: dict = st.session_state[state_key]
+    # verdicts and scores are stored as indices into the prediction files
+    stored_files = evaluation_state["prediction_files"]
+    if stored_files != prediction_files:
+        st.error(
+            f"{args.evaluation} was created with other prediction files or in a "
+            f"different order, expected: {' '.join(stored_files)}"
+        )
+        return
+
     evaluation_state["expert_config"]["kg_config"] = args.kg_config
     evaluations: dict = evaluation_state["evaluations"]
 
@@ -631,6 +634,8 @@ def main() -> None:
                 st.session_state.pop("example_selectbox", None)
                 st.session_state["current_id"] = selected_id
                 st.rerun()
+    elif (submitted_secondary or submitted_next) and choice is None:
+        st.error("Please select the best candidate or Tie before saving.")
     elif submitted_secondary or submitted_next:
         score_implied = score_implied_choice(letter_scores) if rate_each else None
         if score_implied is not None and choice != score_implied[0]:

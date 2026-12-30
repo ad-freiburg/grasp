@@ -1,10 +1,10 @@
 from unittest.mock import Mock
 
 import pytest
-from universal_ml_utils.io import dump_jsonl, load_json
+from universal_ml_utils.io import dump_json, dump_jsonl, load_json
 
-from grasp.configs import KgInfo
-from grasp.evaluate import evaluate_f1, get_evaluation_file
+from grasp.configs import JudgeConfig, KgInfo
+from grasp.evaluate import evaluate_f1, evaluate_with_judge, get_evaluation_file
 
 SPARQL = "ASK { ?s ?p ?o }"
 
@@ -70,3 +70,20 @@ def test_no_headers_and_params_for_other_endpoint(evaluate):
     assert endpoint == "http://other"
     assert "X-Api-Key" not in headers
     assert data == {"timeout": "30000ms", "query": SPARQL}
+
+
+def test_judge_prediction_files_must_match(monkeypatch, tmp_path):
+    monkeypatch.setattr("grasp.evaluate.get_model", Mock())
+    inputs, a, b = [str(tmp_path / f"{name}.jsonl") for name in ["inputs", "a", "b"]]
+    for path in [inputs, a, b]:
+        dump_jsonl([], path)
+    evaluation = str(tmp_path / "evaluation.json")
+    dump_json({"prediction_files": [a, b], "evaluations": {}}, evaluation)
+    config = JudgeConfig(model="judge")
+
+    evaluate_with_judge(inputs, [a, b], evaluation, config)
+    with pytest.raises(ValueError, match="different order"):
+        evaluate_with_judge(inputs, [b, a], evaluation, config)
+
+    evaluate_with_judge(inputs, [b, a], evaluation, config, overwrite=True)
+    assert load_json(evaluation)["prediction_files"] == [b, a]

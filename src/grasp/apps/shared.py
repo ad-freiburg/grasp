@@ -148,7 +148,7 @@ def render_messages(output: dict, new_format: bool = True) -> None:
 
         if tool_call_id in tool_responses:
             tool_response = tool_responses[tool_call_id]
-            tool_content = tool_response.get("content", "")
+            tool_content = tool_response.get("content") or ""
             st.markdown("**Result:**")
             st.markdown(tool_content)
 
@@ -163,9 +163,9 @@ def render_messages(output: dict, new_format: bool = True) -> None:
         if role == "tool":
             continue
 
-        reasoning_content = message.get("reasoning_content", "").strip()
-        content = message.get("content", "").strip()
-        tool_calls = message.get("tool_calls", [])
+        reasoning_content = (message.get("reasoning_content") or "").strip()
+        content = (message.get("content") or "").strip()
+        tool_calls = message.get("tool_calls") or []
         if not reasoning_content and not content and not tool_calls:
             continue
 
