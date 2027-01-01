@@ -484,6 +484,13 @@ def evaluate_with_judge(
     }
     if os.path.exists(evaluation_file) and not overwrite:
         evaluations = load_json(evaluation_file)
+        # verdicts are stored as indices into the prediction files
+        stored_files = evaluations["prediction_files"]
+        if stored_files != prediction_files:
+            raise ValueError(
+                f"{evaluation_file} was created with other prediction files or in a "
+                f"different order, expected: {' '.join(stored_files)}"
+            )
 
     def dump_evaluations():
         # create summary (histogram of verdicts)
